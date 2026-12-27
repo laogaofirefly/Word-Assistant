@@ -112,11 +112,11 @@ class CheckManager(
     private var heartbeatJob: Job? = null
     private val lastPeerSeen = AtomicLong(0L)
 
-    private var serverSocket: ServerSocket? = null
-    private var scanSocket: DatagramSocket? = null
-    private var peerSocket: Socket? = null
-    private var peerReader: BufferedReader? = null
-    private var peerWriter: BufferedWriter? = null
+    @Volatile private var serverSocket: ServerSocket? = null
+    @Volatile private var scanSocket: DatagramSocket? = null
+    @Volatile private var peerSocket: Socket? = null
+    @Volatile private var peerReader: BufferedReader? = null
+    @Volatile private var peerWriter: BufferedWriter? = null
 
     fun updateName(value: String) {
         myName = value.replace("\n", " ").take(12)
@@ -545,16 +545,37 @@ class CheckManager(
         if (cur.finished || cur.index >= cur.words.size) return
         val index = cur.index
         val word = cur.words[index]
-        if (!writeLineInternal(CheckProtocol.judge(index, correct, elapsedMs))) {
-            state = CheckUiState.Error("发送失败，背诵端可能已退出")
-            return
-        }
-        val item = CheckJudgement(index, word, correct, elapsedMs)
-        val next = cur.judgements + item
-        val done = next.size >= cur.words.size
-        state = cur.copy(index = next.size, judgements = next, finished = done)
-        if (done) {
-            runCatching { peerSocket?.close() }
+        val token = sessionToken
+        if (writeLineInternal(CheckProtocol.judge(index, correct, elapsedMs))) {
+            val item = CheckJudgement(index, word, correct, elapsedMs)
+            val next = cur.judgements + item
+            val done = next.size >= cur.words.size
+            state = cur.copy(index = next.size, judgements = next, finished = done)
+            if (done) runCatching { peerSocket?.close() }
+        } else {
+            // 瞬时网络波动：短暂等待后重试一次，成功则补推进，仍失败才提示断线
+            scope.launch(Dispatchers.IO) {
+                if (writeLineWithRetry(CheckProtocol.judge(index, correct, elapsedMs), token)) {
+                    post {
+                        if (token == sessionToken) {
+                            val c = state as? CheckUiState.Checking ?: return@post
+                            if (c.index == index && !c.finished) {
+                                val item = CheckJudgement(index, word, correct, elapsedMs)
+                                val next = c.judgements + item
+                                val done = next.size >= c.words.size
+                                state = c.copy(index = next.size, judgements = next, finished = done)
+                                if (done) runCatching { peerSocket?.close() }
+                            }
+                        }
+                    }
+                } else {
+                    post {
+                        if (token == sessionToken) {
+                            state = CheckUiState.Error("发送失败，背诵端可能已退出")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -595,15 +616,16 @@ class CheckManager(
         heartbeatJob = null
     }
 
-    /** 每 4 秒心跳保活；仅连续 30 秒收不到对端消息才判定真正断线 */
+    /** 每 2 秒心跳保活；发送连续失败或长时间收不到对端消息即判定真正断线 */
     private fun startHeartbeat(token: Int) {
         heartbeatJob?.cancel()
         lastPeerSeen.set(System.currentTimeMillis())
         heartbeatJob = scope.launch(Dispatchers.IO) {
+            var sendFailures = 0
             while (currentCoroutineContext().isActive && token == sessionToken) {
-                delay(4_000L)
+                delay(2_000L)
                 if (token != sessionToken) break
-                if (System.currentTimeMillis() - lastPeerSeen.get() > 30_000L) {
+                if (System.currentTimeMillis() - lastPeerSeen.get() > 15_000L) {
                     post {
                         if (token == sessionToken) {
                             val unfinished = when (val cur = state) {
@@ -618,7 +640,26 @@ class CheckManager(
                     }
                     break
                 }
-                writeLineInternal(CheckProtocol.ping())
+                if (!writeLineInternal(CheckProtocol.ping())) {
+                    sendFailures++
+                    if (sendFailures >= 2) {
+                        post {
+                            if (token == sessionToken) {
+                                val unfinished = when (val cur = state) {
+                                    is CheckUiState.Reciting -> !cur.finished
+                                    is CheckUiState.Checking -> !cur.finished
+                                    else -> false
+                                }
+                                if (unfinished) {
+                                    state = CheckUiState.Error("连接已断开，可返回角色选择重试")
+                                }
+                            }
+                        }
+                        break
+                    }
+                } else {
+                    sendFailures = 0
+                }
             }
         }
     }
@@ -655,6 +696,14 @@ class CheckManager(
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** 发送一条消息，失败后短暂等待并重试一次，用于区分瞬时网络波动与真正断线 */
+    private suspend fun writeLineWithRetry(line: String, token: Int): Boolean {
+        if (writeLineInternal(line)) return true
+        delay(150)
+        if (token != sessionToken) return false
+        return writeLineInternal(line)
     }
 
     fun localIpAddress(): String {

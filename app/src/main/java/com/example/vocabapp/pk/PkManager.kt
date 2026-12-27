@@ -110,11 +110,11 @@ class PkManager(
     /** 最近一次收到对端消息的时间，用于区分空闲波动与真正断线 */
     private val lastPeerSeen = AtomicLong(0L)
 
-    private var serverSocket: ServerSocket? = null
-    private var scanSocket: DatagramSocket? = null
-    private var peerSocket: Socket? = null
-    private var peerReader: BufferedReader? = null
-    private var peerWriter: BufferedWriter? = null
+    @Volatile private var serverSocket: ServerSocket? = null
+    @Volatile private var scanSocket: DatagramSocket? = null
+    @Volatile private var peerSocket: Socket? = null
+    @Volatile private var peerReader: BufferedReader? = null
+    @Volatile private var peerWriter: BufferedWriter? = null
 
     // 仅房主使用：题目、双方答案、累计分数
     private var hostQuestions: List<PkQuestion> = emptyList()
@@ -346,15 +346,31 @@ class PkManager(
         synchronized(answerLock) {
             roundAnswers.getOrPut(cur.index) { mutableMapOf() }["host"] = choice to elapsedMs
         }
-        if (!writeLineInternal(PkProtocol.answer(cur.index, choice, elapsedMs))) {
-            state = PkUiState.Error("发送失败，对方可能已离开房间")
-            return
+        if (writeLineInternal(PkProtocol.answer(cur.index, choice, elapsedMs))) {
+            state = cur.copy(myChoice = choice, myMs = elapsedMs)
+            scope.launch(Dispatchers.IO) { resolveRoundIfReady(cur.index, token) }
+        } else {
+            scope.launch(Dispatchers.IO) {
+                if (writeLineWithRetry(PkProtocol.answer(cur.index, choice, elapsedMs), token)) {
+                    post {
+                        if (token == sessionToken) {
+                            val c = state as? PkUiState.Playing ?: return@post
+                            if (c.myChoice == null) state = c.copy(myChoice = choice, myMs = elapsedMs)
+                        }
+                    }
+                    resolveRoundIfReady(cur.index, token)
+                } else {
+                    post {
+                        if (token == sessionToken) {
+                            state = PkUiState.Error("发送失败，对方可能已离开房间")
+                        }
+                    }
+                }
+            }
         }
-        state = cur.copy(myChoice = choice, myMs = elapsedMs)
-        resolveRoundIfReady(cur.index, token)
     }
 
-    private fun resolveRoundIfReady(index: Int, token: Int) {
+    private suspend fun resolveRoundIfReady(index: Int, token: Int) {
         var result: PkRoundResult? = null
         var payload: String? = null
         synchronized(answerLock) {
@@ -390,7 +406,7 @@ class PkManager(
         val r = result ?: return
         val out = payload ?: return
         if (token != sessionToken) return
-        val sent = writeLineInternal(out)
+        val sent = writeLineWithRetry(out, token)
         post {
             if (token == sessionToken) {
                 val cur = state as? PkUiState.Playing ?: return@post
@@ -642,11 +658,27 @@ class PkManager(
         if (cur.isHost) {
             submitHostAnswer(cur, choice, elapsedMs)
         } else {
-            if (!writeLineInternal(PkProtocol.answer(cur.index, choice, elapsedMs))) {
-                state = PkUiState.Error("发送失败，房主可能已离开房间")
-                return
+            if (writeLineInternal(PkProtocol.answer(cur.index, choice, elapsedMs))) {
+                state = cur.copy(myChoice = choice, myMs = elapsedMs)
+            } else {
+                val token = sessionToken
+                scope.launch(Dispatchers.IO) {
+                    if (writeLineWithRetry(PkProtocol.answer(cur.index, choice, elapsedMs), token)) {
+                        post {
+                            if (token == sessionToken) {
+                                val c = state as? PkUiState.Playing ?: return@post
+                                if (c.myChoice == null) state = c.copy(myChoice = choice, myMs = elapsedMs)
+                            }
+                        }
+                    } else {
+                        post {
+                            if (token == sessionToken) {
+                                state = PkUiState.Error("发送失败，房主可能已离开房间")
+                            }
+                        }
+                    }
+                }
             }
-            state = cur.copy(myChoice = choice, myMs = elapsedMs)
         }
     }
 
@@ -709,15 +741,16 @@ class PkManager(
         heartbeatJob = null
     }
 
-    /** 每 4 秒发送心跳保持连接活跃；仅在连续 30 秒完全收不到对端消息时判定真正断线 */
+    /** 每 2 秒发送心跳保持连接活跃；发送连续失败或长时间收不到对端消息即判定真正断线 */
     private fun startHeartbeat(token: Int) {
         heartbeatJob?.cancel()
         lastPeerSeen.set(System.currentTimeMillis())
         heartbeatJob = scope.launch(Dispatchers.IO) {
+            var sendFailures = 0
             while (currentCoroutineContext().isActive && token == sessionToken) {
-                delay(4_000L)
+                delay(2_000L)
                 if (token != sessionToken) break
-                if (System.currentTimeMillis() - lastPeerSeen.get() > 30_000L) {
+                if (System.currentTimeMillis() - lastPeerSeen.get() > 15_000L) {
                     post {
                         if (token == sessionToken) {
                             val cur = state as? PkUiState.Playing
@@ -728,7 +761,22 @@ class PkManager(
                     }
                     break
                 }
-                writeLineInternal(PkProtocol.ping())
+                if (!writeLineInternal(PkProtocol.ping())) {
+                    sendFailures++
+                    if (sendFailures >= 2) {
+                        post {
+                            if (token == sessionToken) {
+                                val cur = state as? PkUiState.Playing
+                                if (cur != null && !isSummaryShown(cur)) {
+                                    state = PkUiState.Error("连接已断开，可返回大厅重新联机")
+                                }
+                            }
+                        }
+                        break
+                    }
+                } else {
+                    sendFailures = 0
+                }
             }
         }
     }
@@ -762,6 +810,14 @@ class PkManager(
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** 发送一条消息，失败后短暂等待并重试一次，用于区分瞬时网络波动与真正断线 */
+    private suspend fun writeLineWithRetry(line: String, token: Int): Boolean {
+        if (writeLineInternal(line)) return true
+        delay(150)
+        if (token != sessionToken) return false
+        return writeLineInternal(line)
     }
 
     private fun isSummaryShown(p: PkUiState.Playing): Boolean =
