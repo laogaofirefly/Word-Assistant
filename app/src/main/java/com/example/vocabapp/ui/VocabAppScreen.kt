@@ -1,9 +1,12 @@
 package com.example.vocabapp.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -64,9 +67,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +101,7 @@ import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.VocabTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -105,10 +111,33 @@ private const val EXAMPLE_CSV = """word,meaning,example
 apple,苹果,I eat an apple every day.
 perseverance,毅力,Perseverance leads to success."""
 
+/** 应用内页面路由，配合返回栈实现系统返回键逐级返回 */
+private sealed interface AppRoute {
+    data object Home : AppRoute
+    data class DeckDetail(val deckId: String) : AppRoute
+    data object GroupList : AppRoute
+    data class GroupDetail(val groupId: String) : AppRoute
+    data object DueList : AppRoute
+    data object ReciteSetup : AppRoute
+    data class Recite(val config: ReciteConfig) : AppRoute
+    data class Quiz(val config: QuizConfig) : AppRoute
+    data object Pk : AppRoute
+    data object Check : AppRoute
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
-    var selectedDeck by remember { mutableStateOf<Deck?>(null) }
+    var backStack by remember {
+        mutableStateOf(
+            if (initialTab == ReviewNotifier.TAB_DUE_LIST) {
+                listOf(AppRoute.Home, AppRoute.DueList)
+            } else {
+                listOf(AppRoute.Home)
+            }
+        )
+    }
+    val route = backStack.last()
     var showImportDialog by remember { mutableStateOf(false) }
     var deckToDelete by remember { mutableStateOf<Deck?>(null) }
     var currentTab by remember {
@@ -118,19 +147,16 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             ) 2 else 0
         )
     }
-    var showDueList by remember { mutableStateOf(initialTab == ReviewNotifier.TAB_DUE_LIST) }
     var studyDeckId by remember { mutableStateOf<String?>(null) }
     var studyMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
     var selfTestEnabled by remember { mutableStateOf(true) }
     var reviewMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
-    var activeQuiz by remember { mutableStateOf<QuizConfig?>(null) }
-    var showReciteSetup by remember { mutableStateOf(false) }
-    var reciteConfig by remember { mutableStateOf<ReciteConfig?>(null) }
-    var showGroupList by remember { mutableStateOf(false) }
-    var showPk by remember { mutableStateOf(false) }
-    var showCheck by remember { mutableStateOf(false) }
-    var selectedGroupId by remember { mutableStateOf<String?>(null) }
-    val selectedGroup = viewModel.groups.value.firstOrNull { it.id == selectedGroupId }
+    val selectedDeck = (route as? AppRoute.DeckDetail)?.deckId?.let { id ->
+        viewModel.decks.value.firstOrNull { it.id == id }
+    }
+    val selectedGroup = (route as? AppRoute.GroupDetail)?.groupId?.let { id ->
+        viewModel.groups.value.firstOrNull { it.id == id }
+    }
     val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
         ?: viewModel.decks.value.firstOrNull()
     val allLearnDecks = remember(viewModel.decks.value, viewModel.groups.value) {
@@ -138,6 +164,13 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
     val context = LocalContext.current
     DisposableEffect(Unit) { onDispose { WordAudioPlayer.stop() } }
+
+    fun navigateTo(target: AppRoute) {
+        backStack = backStack + target
+    }
+    fun goBack() {
+        if (backStack.size > 1) backStack = backStack.dropLast(1)
+    }
     fun playWordAudio(word: String) {
         viewModel.pauseMusic()
         WordAudioPlayer.play(context, word, onFinished = { viewModel.resumeMusic() })
@@ -157,6 +190,34 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    var lastBackPress by remember { mutableLongStateOf(0L) }
+    BackHandler {
+        when {
+            showImportDialog -> showImportDialog = false
+            deckToDelete != null -> deckToDelete = null
+            backStack.size > 1 -> goBack()
+            else -> {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastBackPress < 2000L) {
+                    (context as? Activity)?.finish()
+                } else {
+                    lastBackPress = now
+                    coroutineScope.launch { snackbarHostState.showSnackbar("再按一次返回键退出") }
+                }
+            }
+        }
+    }
+    // 词库或小组被删除后，清理对应的失效路由，避免停留在空白详情页
+    LaunchedEffect(viewModel.decks.value, viewModel.groups.value, route) {
+        val current = backStack.lastOrNull()
+        if (current is AppRoute.DeckDetail &&
+            viewModel.decks.value.none { it.id == current.deckId }
+        ) goBack()
+        if (current is AppRoute.GroupDetail &&
+            viewModel.groups.value.none { it.id == current.groupId }
+        ) goBack()
+    }
     LaunchedEffect(viewModel.message.value) {
         viewModel.message.value?.let {
             snackbarHostState.showSnackbar(it)
@@ -175,12 +236,6 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
     val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) viewModel.addBackgroundMusic(uris)
-    }
-
-    LaunchedEffect(viewModel.decks.value) {
-        selectedDeck?.let { current ->
-            selectedDeck = viewModel.decks.value.firstOrNull { it.id == current.id }
-        }
     }
 
     val dueWords by produceState(emptyList<DueWord>(), allLearnDecks, viewModel.progress.value) {
@@ -211,11 +266,15 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
 
     fun startReview(due: List<DueWord>) {
         if (due.isEmpty()) return
-        activeQuiz = QuizConfig(
-            deck = due.first().deck,
-            mode = reviewMode,
-            items = due.map { QuizItem(it.deck.id, it.word) },
-            poolByDeckId = allLearnDecks.associate { it.id to it.words }
+        navigateTo(
+            AppRoute.Quiz(
+                QuizConfig(
+                    deck = due.first().deck,
+                    mode = reviewMode,
+                    items = due.map { QuizItem(it.deck.id, it.word) },
+                    poolByDeckId = allLearnDecks.associate { it.id to it.words }
+                )
+            )
         )
     }
 
@@ -226,61 +285,58 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
     VocabTheme(fontScale = viewModel.appSettings.value.fontScale, darkTheme = darkTheme) {
         AppBackdrop(backgroundPath = viewModel.appSettings.value.backgroundImagePath) {
-        when {
-            activeQuiz != null -> key(activeQuiz) {
+        when (val currentRoute = route) {
+            is AppRoute.Quiz -> key(currentRoute.config) {
                 QuizScreen(
-                    config = activeQuiz!!,
+                    config = currentRoute.config,
                     progress = viewModel.progress.value,
                     onSaveProgress = viewModel::saveProgress,
                     onPlayAudio = ::playWordAudio,
-                    onExit = { activeQuiz = null },
+                    onExit = ::goBack,
                     autoPlayAudio = viewModel.appSettings.value.autoPlayWordAudio
                 )
             }
 
-            reciteConfig != null -> key(reciteConfig) {
-                val config = reciteConfig!!
+            is AppRoute.Recite -> key(currentRoute.config) {
+                val config = currentRoute.config
                 ReciteScreen(
                     config = config,
                     onPlayAudio = ::playWordAudio,
-                    onExit = {
-                        reciteConfig = null
-                        showReciteSetup = true
-                    },
+                    onExit = ::goBack,
                     onComplete = {
-                        reciteConfig = null
-                        showReciteSetup = false
-                        activeQuiz = QuizConfig(
-                            deck = config.deck,
-                            mode = config.quizMode,
-                            items = config.words.map { QuizItem(config.deck.id, it) },
-                            poolByDeckId = allLearnDecks.associate { it.id to it.words }
+                        backStack = listOf(
+                            AppRoute.Home,
+                            AppRoute.Quiz(
+                                QuizConfig(
+                                    deck = config.deck,
+                                    mode = config.quizMode,
+                                    items = config.words.map { QuizItem(config.deck.id, it) },
+                                    poolByDeckId = allLearnDecks.associate { it.id to it.words }
+                                )
+                            )
                         )
                     },
                     autoPlayAudio = viewModel.appSettings.value.autoPlayWordAudio
                 )
             }
 
-            showReciteSetup -> ReciteSetupScreen(
+            AppRoute.ReciteSetup -> ReciteSetupScreen(
                 decks = viewModel.decks.value,
                 initialDeck = studyDeck,
                 initialMode = studyMode,
                 onPlayAudio = ::playWordAudio,
-                onStart = {
-                    showReciteSetup = false
-                    reciteConfig = it
-                },
-                onBack = { showReciteSetup = false }
+                onStart = { navigateTo(AppRoute.Recite(it)) },
+                onBack = ::goBack
             )
 
-            showPk -> PkScreen(
+            AppRoute.Pk -> PkScreen(
                 manager = viewModel.pkManager,
                 levelInfo = levelInfo,
                 decks = allLearnDecks,
-                onBack = { showPk = false }
+                onBack = ::goBack
             )
 
-            showCheck -> CheckScreen(
+            AppRoute.Check -> CheckScreen(
                 manager = viewModel.checkManager,
                 history = viewModel.checkHistory.value,
                 onClearHistory = viewModel::clearCheckHistory,
@@ -288,66 +344,77 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 decks = viewModel.decks.value,
                 groups = viewModel.groups.value,
                 onPlayAudio = ::playWordAudio,
-                onBack = { showCheck = false }
+                onBack = ::goBack
             )
 
-            selectedGroup != null -> {
+            is AppRoute.GroupDetail -> {
                 val group = selectedGroup
-                val groupDeck = group.asDeck()
-                GroupDetailScreen(
-                    decks = viewModel.decks.value,
-                    group = group,
-                    progress = viewModel.progress.value,
-                    studyMode = studyMode,
-                    onStudyModeChange = { studyMode = it },
-                    onAddWords = { viewModel.addWordsToGroup(group.id, it) },
-                    onRemoveWord = { viewModel.removeWordFromGroup(group.id, it) },
-                    onStartRecite = {
-                        reciteConfig = ReciteConfig(groupDeck, group.words, studyMode)
-                    },
-                    onStartQuiz = {
-                        activeQuiz = QuizConfig(
-                            deck = groupDeck,
-                            mode = studyMode,
-                            items = group.words.map { QuizItem(groupDeck.id, it) },
-                            poolByDeckId = mapOf(groupDeck.id to group.words)
-                        )
-                    },
-                    onPlayAudio = ::playWordAudio,
-                    onBack = { selectedGroupId = null }
-                )
+                if (group != null) {
+                    val groupDeck = group.asDeck()
+                    GroupDetailScreen(
+                        decks = viewModel.decks.value,
+                        group = group,
+                        progress = viewModel.progress.value,
+                        studyMode = studyMode,
+                        onStudyModeChange = { studyMode = it },
+                        onAddWords = { viewModel.addWordsToGroup(group.id, it) },
+                        onRemoveWord = { viewModel.removeWordFromGroup(group.id, it) },
+                        onStartRecite = {
+                            navigateTo(AppRoute.Recite(ReciteConfig(groupDeck, group.words, studyMode)))
+                        },
+                        onStartQuiz = {
+                            navigateTo(
+                                AppRoute.Quiz(
+                                    QuizConfig(
+                                        deck = groupDeck,
+                                        mode = studyMode,
+                                        items = group.words.map { QuizItem(groupDeck.id, it) },
+                                        poolByDeckId = mapOf(groupDeck.id to group.words)
+                                    )
+                                )
+                            )
+                        },
+                        onPlayAudio = ::playWordAudio,
+                        onBack = ::goBack
+                    )
+                }
             }
 
-            showGroupList -> GroupListScreen(
+            AppRoute.GroupList -> GroupListScreen(
                 groups = viewModel.groups.value,
                 progress = viewModel.progress.value,
                 onCreate = viewModel::createGroup,
                 onRename = { group, name -> viewModel.renameGroup(group.id, name) },
                 onDelete = { viewModel.deleteGroup(it.id) },
-                onOpen = { selectedGroupId = it.id },
-                onBack = { showGroupList = false }
+                onOpen = { navigateTo(AppRoute.GroupDetail(it.id)) },
+                onBack = ::goBack
             )
 
-            showDueList -> DueListScreen(
+            AppRoute.DueList -> DueListScreen(
                 due = dueWords,
                 testedCount = testedCount,
                 reviewMode = reviewMode,
                 onReviewModeChange = { reviewMode = it },
                 onStartReview = { startReview(it) },
                 onPlayAudio = ::playWordAudio,
-                onBack = { showDueList = false },
+                onBack = ::goBack,
                 onGoToStudy = {
-                    showDueList = false
+                    goBack()
                     currentTab = 1
                 }
             )
 
-            selectedDeck != null -> DeckDetailScreen(
-                deck = selectedDeck!!,
-                progress = viewModel.progress.value,
-                onPlayAudio = ::playWordAudio,
-                onBack = { selectedDeck = null }
-            )
+            is AppRoute.DeckDetail -> {
+                val deck = selectedDeck
+                if (deck != null) {
+                    DeckDetailScreen(
+                        deck = deck,
+                        progress = viewModel.progress.value,
+                        onPlayAudio = ::playWordAudio,
+                        onBack = ::goBack
+                    )
+                }
+            }
 
             else -> Scaffold(
                 containerColor = Color.Transparent,
@@ -421,7 +488,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         decks = viewModel.decks.value,
                         padding = padding,
                         onUploadClick = { showImportDialog = true },
-                        onDeckClick = { selectedDeck = it },
+                        onDeckClick = { navigateTo(AppRoute.DeckDetail(it.id)) },
                         onDeleteClick = { deckToDelete = it }
                     )
 
@@ -434,13 +501,13 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         progress = viewModel.progress.value,
                         selfTestEnabled = selfTestEnabled,
                         onSelfTestChange = { selfTestEnabled = it },
-                        onStartQuiz = { studyDeck?.let { activeQuiz = QuizConfig(it, studyMode) } },
-                        onStartRecite = { showReciteSetup = true },
+                        onStartQuiz = { studyDeck?.let { navigateTo(AppRoute.Quiz(QuizConfig(it, studyMode))) } },
+                        onStartRecite = { navigateTo(AppRoute.ReciteSetup) },
                         groupCount = viewModel.groups.value.size,
-                        onOpenGroups = { showGroupList = true },
+                        onOpenGroups = { navigateTo(AppRoute.GroupList) },
                         levelInfo = levelInfo,
-                        onOpenPk = { showCheck = false; showPk = true },
-                        onOpenCheck = { showPk = false; showCheck = true },
+                        onOpenPk = { navigateTo(AppRoute.Pk) },
+                        onOpenCheck = { navigateTo(AppRoute.Check) },
                         onGoToDecks = { currentTab = 0 },
                         padding = padding
                     )
@@ -456,7 +523,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                             )
                         },
                         onTestNotification = { viewModel.sendTestNotification() },
-                        onOpenDueList = { showDueList = true },
+                        onOpenDueList = { navigateTo(AppRoute.DueList) },
                         onStartReview = { startReview(it) },
                         onGoToStudy = { currentTab = 1 },
                         padding = padding
@@ -466,7 +533,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         stats = learningStats,
                         levelInfo = levelInfo,
                         dueCount = dueWords.size,
-                        onOpenDueList = { showDueList = true },
+                        onOpenDueList = { navigateTo(AppRoute.DueList) },
                         onGoToStudy = { currentTab = 1 },
                         padding = padding
                     )
