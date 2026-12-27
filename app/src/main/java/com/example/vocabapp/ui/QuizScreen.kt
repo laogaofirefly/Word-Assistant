@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -48,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Deck
@@ -124,6 +120,7 @@ private fun QuizFlow(
     var choiceAnswer by remember { mutableStateOf<ChoiceAnswer?>(null) }
     var spellAnswer by remember { mutableStateOf<SpellAnswer?>(null) }
     var spellInput by remember { mutableStateOf("") }
+    var shiftOn by remember { mutableStateOf(false) }
     var roundResults by remember { mutableStateOf<List<RoundResult>>(emptyList()) }
     var questionStart by remember { mutableLongStateOf(System.nanoTime()) }
     var spellPhaseStart by remember { mutableLongStateOf(System.nanoTime()) }
@@ -213,15 +210,18 @@ private fun QuizFlow(
         val choice = choiceAnswer
         val spell = spellAnswer
         val correctOptionIndex = options.indexOfFirst { it.isCorrect }
+        val showSpellKeyboard = config.mode == StudyMode.SPELL && choice != null && spell == null
+        val maxSpellLength = word.word.length + 10
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "第 ${index + 1} / ${words.size} 题",
@@ -340,20 +340,25 @@ private fun QuizFlow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
-                    value = spellInput,
-                    onValueChange = { spellInput = it },
-                    label = { Text("输入英文拼写") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submitSpellAnswer() }),
-                    modifier = Modifier.fillMaxWidth()
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Text(
+                        text = if (spellInput.isEmpty()) "点击下方内置键盘输入英文拼写" else spellInput,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (spellInput.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Text(
+                    "已输入 ${spellInput.length} / 最多 $maxSpellLength 个字符 · 使用下方内置键盘，不会弹出系统键盘",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(
-                    onClick = { submitSpellAnswer() },
-                    enabled = spellInput.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("提交拼写") }
             } else {
                 // 板块二综合结果
                 FeedbackHeader(spell.correct, if (spell.correct) "拼写正确" else "拼写有误")
@@ -392,9 +397,27 @@ private fun QuizFlow(
                         choiceAnswer = null
                         spellAnswer = null
                         spellInput = ""
+                        shiftOn = false
                         questionStart = System.nanoTime()
                     }
                 )
+            }
+            if (showSpellKeyboard) {
+                SpellKeyboard(
+                    input = spellInput,
+                    shiftOn = shiftOn,
+                    onKey = { ch ->
+                        if (spellInput.length < maxSpellLength) {
+                            spellInput += ch
+                            if (shiftOn) shiftOn = false
+                        }
+                    },
+                    onShift = { shiftOn = !shiftOn },
+                    onBackspace = { if (spellInput.isNotEmpty()) spellInput = spellInput.dropLast(1) },
+                    onClear = { spellInput = "" },
+                    onSubmit = { submitSpellAnswer() }
+                )
+            }
             }
         }
     }

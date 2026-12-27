@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.vocabapp.MainViewModel
 import com.example.vocabapp.data.Deck
+import com.example.vocabapp.data.DueWord
+import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.notification.ReviewNotifier
@@ -93,8 +95,13 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var showImportDialog by remember { mutableStateOf(false) }
     var deckToDelete by remember { mutableStateOf<Deck?>(null) }
     var currentTab by remember {
-        mutableStateOf(if (initialTab == ReviewNotifier.TAB_DAILY_REVIEW) 2 else 0)
+        mutableStateOf(
+            if (initialTab == ReviewNotifier.TAB_DAILY_REVIEW ||
+                initialTab == ReviewNotifier.TAB_DUE_LIST
+            ) 2 else 0
+        )
     }
+    var showDueList by remember { mutableStateOf(initialTab == ReviewNotifier.TAB_DUE_LIST) }
     var studyDeckId by remember { mutableStateOf<String?>(null) }
     var studyMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
     var selfTestEnabled by remember { mutableStateOf(true) }
@@ -138,6 +145,23 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         }
     }
 
+    val dueWords = remember(viewModel.decks.value, viewModel.progress.value) {
+        EbbinghausScheduler.dueWords(viewModel.decks.value, viewModel.progress.value)
+    }
+    val testedCount = remember(viewModel.progress.value) {
+        viewModel.progress.value.values.count { it.effectiveLevel() != null }
+    }
+
+    fun startReview(due: List<DueWord>) {
+        if (due.isEmpty()) return
+        activeQuiz = QuizConfig(
+            deck = due.first().deck,
+            mode = reviewMode,
+            items = due.map { QuizItem(it.deck.id, it.word) },
+            poolByDeckId = viewModel.decks.value.associate { it.id to it.words }
+        )
+    }
+
     VocabTheme {
         when {
             activeQuiz != null -> key(activeQuiz) {
@@ -148,6 +172,19 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     onExit = { activeQuiz = null }
                 )
             }
+
+            showDueList -> DueListScreen(
+                due = dueWords,
+                testedCount = testedCount,
+                reviewMode = reviewMode,
+                onReviewModeChange = { reviewMode = it },
+                onStartReview = { startReview(it) },
+                onBack = { showDueList = false },
+                onGoToStudy = {
+                    showDueList = false
+                    currentTab = 1
+                }
+            )
 
             selectedDeck != null -> DeckDetailScreen(
                 deck = selectedDeck!!,
@@ -241,16 +278,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                             )
                         },
                         onTestNotification = { viewModel.sendTestNotification() },
-                        onStartReview = { due ->
-                            if (due.isNotEmpty()) {
-                                activeQuiz = QuizConfig(
-                                    deck = due.first().deck,
-                                    mode = reviewMode,
-                                    items = due.map { QuizItem(it.deck.id, it.word) },
-                                    poolByDeckId = viewModel.decks.value.associate { it.id to it.words }
-                                )
-                            }
-                        },
+                        onOpenDueList = { showDueList = true },
+                        onStartReview = { startReview(it) },
                         onGoToStudy = { currentTab = 1 },
                         padding = padding
                     )

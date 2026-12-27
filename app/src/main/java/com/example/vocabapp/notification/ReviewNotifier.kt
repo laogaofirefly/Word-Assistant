@@ -24,6 +24,7 @@ object ReviewNotifier {
     const val CHANNEL_ID = "daily_review"
     const val EXTRA_OPEN_TAB = "open_tab"
     const val TAB_DAILY_REVIEW = "daily_review"
+    const val TAB_DUE_LIST = "due_list"
     private const val REQUEST_CODE = 1001
 
     fun ensureDailyAlarm(context: Context, settings: PushSettings? = null) {
@@ -74,7 +75,7 @@ object ReviewNotifier {
         createChannel(context)
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_OPEN_TAB, TAB_DAILY_REVIEW)
+            putExtra(EXTRA_OPEN_TAB, TAB_DUE_LIST)
         }
         val pi = PendingIntent.getActivity(
             context, 0, intent,

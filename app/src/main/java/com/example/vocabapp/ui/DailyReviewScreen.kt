@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -39,6 +39,7 @@ import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.StudyMode
 
+/** 今日巩固设置页：推送设置与规则，待巩固单词在独立清单页展示 */
 @Composable
 fun DailyReviewScreen(
     decks: List<Deck>,
@@ -49,6 +50,7 @@ fun DailyReviewScreen(
     onTogglePush: (Boolean) -> Unit,
     onTimeChange: (hour: Int, minute: Int) -> Unit,
     onTestNotification: () -> Unit,
+    onOpenDueList: () -> Unit,
     onStartReview: (List<DueWord>) -> Unit,
     onGoToStudy: () -> Unit,
     padding: PaddingValues
@@ -83,6 +85,18 @@ fun DailyReviewScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = onOpenDueList,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("查看待巩固清单（${due.size} 词）") }
+                if (due.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    FilledTonalButton(
+                        onClick = { onStartReview(due) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("直接开始今日巩固") }
+                }
             }
         }
 
@@ -102,7 +116,7 @@ fun DailyReviewScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("每日推送提醒", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "到点通知今日待巩固单词，点击直达本页",
+                            "到点通知今日待巩固单词，点击直达清单",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -128,26 +142,6 @@ fun DailyReviewScreen(
             }
         }
 
-        Text("巩固时使用的板块", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = reviewMode == StudyMode.RECOGNIZE,
-                onClick = { onReviewModeChange(StudyMode.RECOGNIZE) },
-                label = { Text("板块一 · 只认识") }
-            )
-            FilterChip(
-                selected = reviewMode == StudyMode.SPELL,
-                onClick = { onReviewModeChange(StudyMode.SPELL) },
-                label = { Text("板块二 · 会写") }
-            )
-        }
-
-        Button(
-            onClick = { onStartReview(due) },
-            enabled = due.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("开始今日巩固（${due.size} 词）") }
-
         if (due.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -165,9 +159,30 @@ fun DailyReviewScreen(
                     TextButton(onClick = onGoToStudy) { Text("去背单词") }
                 }
             }
-        } else {
-            Text("待巩固清单（保持率由低到高）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            due.forEach { item -> DueWordCard(item) }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("巩固时使用的板块（清单页可随时切换）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    when (reviewMode) {
+                        StudyMode.RECOGNIZE -> "当前：板块一 · 只认识即可（5 选 1）"
+                        StudyMode.SPELL -> "当前：板块二 · 既要认识也要会写（选择题 + 内置键盘拼写）"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    TextButton(onClick = { onReviewModeChange(StudyMode.RECOGNIZE) }) { Text("选板块一") }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { onReviewModeChange(StudyMode.SPELL) }) { Text("选板块二") }
+                }
+            }
         }
 
         Card(
@@ -187,49 +202,4 @@ fun DailyReviewScreen(
             }
         }
     }
-}
-
-@Composable
-private fun DueWordCard(item: DueWord) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(item.word.word, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(2.dp))
-                Text(item.word.meaning, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "${item.deck.name} · 上次 ${daysAgo(item.lastTestedAt)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    "${item.level} / 10 档",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    "保持率 ${(item.retention * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-private fun daysAgo(timestamp: Long): String {
-    if (timestamp <= 0L) return "未知"
-    val days = (System.currentTimeMillis() - timestamp) / (24L * 60 * 60 * 1000)
-    return if (days <= 0) "今天" else "$days 天前"
 }
