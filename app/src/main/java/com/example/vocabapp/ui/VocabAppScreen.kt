@@ -1,0 +1,508 @@
+package com.example.vocabapp.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.vocabapp.MainViewModel
+import com.example.vocabapp.data.Deck
+import com.example.vocabapp.data.Word
+import com.example.vocabapp.ui.theme.VocabTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private const val EXAMPLE_CSV = """word,meaning,example
+apple,苹果,I eat an apple every day.
+perseverance,毅力,Perseverance leads to success."""
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VocabApp(viewModel: MainViewModel) {
+    var selectedDeck by remember { mutableStateOf<Deck?>(null) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var deckToDelete by remember { mutableStateOf<Deck?>(null) }
+    var currentTab by remember { mutableStateOf(0) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel.message.value) {
+        viewModel.message.value?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.consumeMessage()
+        }
+    }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            showImportDialog = false
+            viewModel.importFile(uri)
+        }
+    }
+
+    LaunchedEffect(viewModel.decks.value) {
+        selectedDeck?.let { current ->
+            selectedDeck = viewModel.decks.value.firstOrNull { it.id == current.id }
+        }
+    }
+
+    VocabTheme {
+        if (selectedDeck != null) {
+            DeckDetailScreen(deck = selectedDeck!!, onBack = { selectedDeck = null })
+        } else {
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                topBar = {
+                    TopAppBar(
+                        title = { Text(if (currentTab == 0) "我的词库" else "背单词") },
+                        actions = {
+                            if (currentTab == 0) {
+                                TextButton(onClick = { showImportDialog = true }) {
+                                    Icon(
+                                        Icons.Default.FileUpload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("上传词库")
+                                }
+                            }
+                        }
+                    )
+                },
+                bottomBar = {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = currentTab == 0,
+                            onClick = { currentTab = 0 },
+                            icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
+                            label = { Text("词库") }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == 1,
+                            onClick = { currentTab = 1 },
+                            icon = { Icon(Icons.Default.School, contentDescription = null) },
+                            label = { Text("背单词") }
+                        )
+                    }
+                }
+            ) { padding ->
+                if (currentTab == 0) {
+                    DeckListScreen(
+                        decks = viewModel.decks.value,
+                        padding = padding,
+                        onUploadClick = { showImportDialog = true },
+                        onDeckClick = { selectedDeck = it },
+                        onDeleteClick = { deckToDelete = it }
+                    )
+                } else {
+                    StudyPlaceholder(padding)
+                }
+            }
+        }
+
+        if (showImportDialog) {
+            ImportDeckDialog(
+                isBusy = viewModel.isBusy.value,
+                onDismiss = { showImportDialog = false },
+                onPickFile = { filePicker.launch(arrayOf("*/*")) },
+                onImportText = { name, text ->
+                    viewModel.importText(name, text)
+                    showImportDialog = false
+                }
+            )
+        }
+
+        deckToDelete?.let { deck ->
+            AlertDialog(
+                onDismissRequest = { deckToDelete = null },
+                title = { Text("删除词库") },
+                text = { Text("确定删除「${deck.name}」吗？其中 ${deck.words.size} 个单词将被移除。") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.deleteDeck(deck.id)
+                        deckToDelete = null
+                    }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { deckToDelete = null }) { Text("取消") } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeckListScreen(
+    decks: List<Deck>,
+    padding: PaddingValues,
+    onUploadClick: () -> Unit,
+    onDeckClick: (Deck) -> Unit,
+    onDeleteClick: (Deck) -> Unit
+) {
+    if (decks.isEmpty()) {
+        EmptyDecksState(padding, onUploadClick)
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(padding),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                text = "已上传 ${decks.size} 个词库 · 点击词库查看单词",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        itemsIndexed(decks, key = { _, deck -> deck.id }) { _, deck ->
+            DeckCard(deck, onDeckClick, onDeleteClick)
+        }
+    }
+}
+
+@Composable
+private fun DeckCard(deck: Deck, onClick: (Deck) -> Unit, onDelete: (Deck) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { onClick(deck) },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Description,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(deck.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${deck.words.size} 个单词 · ${formatTime(deck.createdAt)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { onDelete(deck) }) {
+                Icon(Icons.Default.Delete, contentDescription = "删除词库")
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyDecksState(padding: PaddingValues, onUploadClick: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.MenuBook,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(72.dp)
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("还没有词库", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "上传你自己的单词库，支持 CSV / TXT / JSON 格式，导入后自动保存在本机。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onUploadClick) {
+            Icon(Icons.Default.FileUpload, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("上传单词库")
+        }
+        Spacer(Modifier.height(28.dp))
+        FormatExampleCard()
+    }
+}
+
+@Composable
+private fun FormatExampleCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("推荐格式（CSV / TXT）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                EXAMPLE_CSV,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "也支持 JSON：[{\"word\":\"apple\",\"meaning\":\"苹果\"}] 或 {\"apple\":\"苹果\"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ImportDeckDialog(
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onPickFile: () -> Unit,
+    onImportText: (name: String, text: String) -> Unit
+) {
+    var deckName by remember { mutableStateOf("") }
+    var pastedText by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
+
+    AlertDialog(
+        onDismissRequest = { if (!isBusy) onDismiss() },
+        title = { Text("上传单词库") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "支持 .csv / .txt / .json 文件，自动识别表头、按单词去重。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(14.dp))
+                FilledTonalButton(
+                    onClick = onPickFile,
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("从手机选择文件")
+                }
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(16.dp))
+                Text("或直接粘贴内容", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = deckName,
+                    onValueChange = { deckName = it },
+                    label = { Text("词库名称") },
+                    placeholder = { Text("如：四级核心词") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pastedText,
+                    onValueChange = { pastedText = it },
+                    label = { Text("单词内容") },
+                    placeholder = { Text("apple,苹果\nbook,书") },
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(EXAMPLE_CSV)) }) {
+                        Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("复制示例")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (isBusy) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Button(
+                        onClick = { onImportText(deckName, pastedText) },
+                        enabled = pastedText.isNotBlank() && !isBusy
+                    ) { Text("导入") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeckDetailScreen(deck: Deck, onBack: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(deck, query) {
+        if (query.isBlank()) {
+            deck.words
+        } else {
+            deck.words.filter { it.word.contains(query, true) || it.meaning.contains(query, true) }
+        }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(deck.name) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("搜索单词或释义") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "清空")
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            Text(
+                "共 ${deck.words.size} 个单词${if (query.isNotBlank()) " · 匹配 ${filtered.size} 个" else ""}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(filtered) { index, word ->
+                    WordRow(index + 1, word)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordRow(index: Int, word: Word) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Text(
+                "$index.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(34.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(word.word, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(word.meaning, style = MaterialTheme.typography.bodyMedium)
+                if (word.example != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        word.example,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudyPlaceholder(padding: PaddingValues) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(padding).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            Icons.Default.School,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(64.dp)
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("背单词功能待接入", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "当前骨架已完成「上传自己的单词库」。下一步可以在这里接入记忆计划、复习卡片与进度统计。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+private fun formatTime(timestamp: Long): String =
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
