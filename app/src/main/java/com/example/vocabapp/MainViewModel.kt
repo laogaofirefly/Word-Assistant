@@ -16,6 +16,7 @@ import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.ProgressRepository
 import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.SettingsRepository
+import com.example.vocabapp.data.StudyLogRepository
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
 import com.example.vocabapp.data.deckProgressKey
@@ -30,9 +31,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private val appPrefsRepository = AppPrefsRepository(application)
     private val groupRepository = GroupRepository(application)
+    private val studyLogRepository = StudyLogRepository(application)
 
     val decks = mutableStateOf<List<Deck>>(emptyList())
     val groups = mutableStateOf<List<WordGroup>>(emptyList())
+    /** 学习打卡日志：日期 -> 当日自测过的单词键集合 */
+    val studyLog = mutableStateOf<Map<String, Set<String>>>(emptyMap())
     /** 每个小组对应一个独立虚拟词库，使小组的熟练度、干扰项与复习排期互不干扰 */
     val groupDecks: List<Deck> get() = groups.value.map { it.asDeck() }
     val progress = mutableStateOf<Map<String, ProgressRecord>>(emptyMap())
@@ -49,6 +53,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reloadDecks()
         reloadGroups()
         progress.value = progressRepository.load()
+        studyLog.value = studyLogRepository.load()
         pushSettings.value = settingsRepository.load()
         appSettings.value = appPrefsRepository.load()
         ReviewNotifier.ensureDailyAlarm(getApplication(), pushSettings.value)
@@ -135,7 +140,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         next[key] = record
         progress.value = next
         progressRepository.save(next)
+        studyLog.value = studyLogRepository.record(
+            key,
+            record.lastTestedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+        )
     }
+
+    fun setThemeMode(mode: String) = saveAppSettings(appSettings.value.copy(themeMode = mode))
 
     fun importFile(uri: Uri) = viewModelScope.launch {
         isBusy.value = true

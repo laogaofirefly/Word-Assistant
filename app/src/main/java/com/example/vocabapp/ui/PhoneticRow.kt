@@ -2,13 +2,16 @@ package com.example.vocabapp.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -52,5 +55,30 @@ fun PhoneticRow(
                 )
             }
         }
+    }
+}
+
+/** 熟练度档位小标签：未测 / 1~3 档 / 4~6 档 / 7~10 档分色，适配深浅色主题 */
+@Composable
+fun LevelBadge(level: Int?, modifier: Modifier = Modifier) {
+    val container = when {
+        level == null -> MaterialTheme.colorScheme.surface
+        level >= 7 -> MaterialTheme.colorScheme.primaryContainer
+        level >= 4 -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.errorContainer
+    }
+    val content = when {
+        level == null -> MaterialTheme.colorScheme.onSurfaceVariant
+        level >= 7 -> MaterialTheme.colorScheme.onPrimaryContainer
+        level >= 4 -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onErrorContainer
+    }
+    Surface(modifier = modifier, color = container, shape = RoundedCornerShape(6.dp)) {
+        Text(
+            if (level == null) "未测" else "$level 档",
+            style = MaterialTheme.typography.labelSmall,
+            color = content,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }

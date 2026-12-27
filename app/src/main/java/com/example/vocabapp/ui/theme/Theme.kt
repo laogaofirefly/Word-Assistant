@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,6 +40,30 @@ private val AppColorScheme = lightColorScheme(
     error = Color(0xFFB3261E)
 )
 
+private val AppDarkColorScheme = darkColorScheme(
+    primary = Color(0xFFB4C0FF),
+    onPrimary = Color(0xFF1A2660),
+    primaryContainer = Color(0xFF33407A),
+    onPrimaryContainer = Color(0xFFE2E8FF),
+    secondary = Color(0xFFCBC2DB),
+    onSecondary = Color(0xFF332D41),
+    secondaryContainer = Color(0xFF3A3548),
+    onSecondaryContainer = Color(0xFFE8DEF8),
+    tertiary = Color(0xFFFFB0C0),
+    onTertiary = Color(0xFF4C1228),
+    background = Color(0xFF121318),
+    onBackground = Color(0xFFE5E1E6),
+    surface = Color(0xFF15161C),
+    onSurface = Color(0xFFE5E1E6),
+    surfaceVariant = Color(0xFF2A2C36),
+    onSurfaceVariant = Color(0xFFC7C5D0),
+    outline = Color(0xFF90909C),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6)
+)
+
 private fun TextStyle.scale(factor: Float): TextStyle = copy(
     fontSize = fontSize * factor,
     lineHeight = lineHeight * factor
@@ -67,10 +92,14 @@ fun scaledTypography(factor: Float): Typography {
 }
 
 @Composable
-fun VocabTheme(fontScale: Float = 1.0f, content: @Composable () -> Unit) {
+fun VocabTheme(
+    fontScale: Float = 1.0f,
+    darkTheme: Boolean = false,
+    content: @Composable () -> Unit
+) {
     CompositionLocalProvider(LocalAppFontScale provides fontScale) {
         MaterialTheme(
-            colorScheme = AppColorScheme,
+            colorScheme = if (darkTheme) AppDarkColorScheme else AppColorScheme,
             typography = scaledTypography(fontScale),
             content = content
         )
@@ -90,7 +119,7 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
             }.getOrNull()
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
@@ -101,7 +130,7 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.White.copy(alpha = 0.68f))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.76f))
             )
         }
         content()

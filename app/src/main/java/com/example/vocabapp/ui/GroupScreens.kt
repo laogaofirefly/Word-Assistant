@@ -267,7 +267,18 @@ fun GroupDetailScreen(
     onBack: () -> Unit
 ) {
     var showAdd by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val (tested, avg) = groupStats(group, progress)
+    val trimmedQuery = query.trim()
+    val visibleWords = remember(group.words, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            group.words
+        } else {
+            group.words.filter {
+                it.word.contains(trimmedQuery, true) || it.meaning.contains(trimmedQuery, true)
+            }
+        }
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -347,6 +358,26 @@ fun GroupDetailScreen(
                 }
             }
 
+            if (group.words.size > 5) {
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("搜索本组单词或释义") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "清空")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             if (group.words.isEmpty()) {
                 item {
                     Text(
@@ -357,9 +388,19 @@ fun GroupDetailScreen(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)
                     )
                 }
+            } else if (visibleWords.isEmpty()) {
+                item {
+                    Text(
+                        "没有匹配「$trimmedQuery」的单词",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)
+                    )
+                }
             }
 
-            itemsIndexed(group.words, key = { _, w -> w.word }) { idx, word ->
+            itemsIndexed(visibleWords, key = { _, w -> w.word }) { idx, word ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -383,6 +424,11 @@ fun GroupDetailScreen(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 PhoneticRow(word, onPlayAudio)
+                                Spacer(Modifier.width(6.dp))
+                                LevelBadge(
+                                    progress[deckProgressKey(groupDeckId(group.id), word.word)]
+                                        ?.effectiveLevel()
+                                )
                             }
                             Text(
                                 word.fullMeaning ?: word.meaning,

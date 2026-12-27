@@ -13,7 +13,9 @@ data class AppSettings(
     val fontScale: Float = 1.0f,
     val backgroundImagePath: String? = null,
     val musicPath: String? = null,
-    val musicEnabled: Boolean = false
+    val musicEnabled: Boolean = false,
+    /** 主题模式：system 跟随系统 / light 浅色 / dark 深色 */
+    val themeMode: String = "system"
 )
 
 class AppPrefsRepository(private val context: Context) {
@@ -31,7 +33,9 @@ class AppPrefsRepository(private val context: Context) {
                     ?.takeIf { File(it).exists() },
                 musicPath = obj.optString("musicPath").takeIf { it.isNotEmpty() }
                     ?.takeIf { File(it).exists() },
-                musicEnabled = obj.optBoolean("musicEnabled", false)
+                musicEnabled = obj.optBoolean("musicEnabled", false),
+                themeMode = obj.optString("themeMode", "system")
+                    .takeIf { it in setOf("system", "light", "dark") } ?: "system"
             )
         } catch (e: Exception) {
             AppSettings()
@@ -44,6 +48,7 @@ class AppPrefsRepository(private val context: Context) {
             .put("backgroundImagePath", settings.backgroundImagePath ?: "")
             .put("musicPath", settings.musicPath ?: "")
             .put("musicEnabled", settings.musicEnabled)
+            .put("themeMode", settings.themeMode)
         val tmp = File(storeFile.parentFile, "app_prefs.json.tmp")
         tmp.writeText(obj.toString(), Charsets.UTF_8)
         if (storeFile.exists()) storeFile.delete()

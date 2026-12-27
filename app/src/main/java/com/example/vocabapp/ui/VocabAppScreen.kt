@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
@@ -81,8 +83,11 @@ import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
+import com.example.vocabapp.data.ProgressRecord
+import com.example.vocabapp.data.StatsCalculator
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
+import com.example.vocabapp.data.deckProgressKey
 import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
@@ -177,6 +182,13 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     val testedCount = remember(viewModel.progress.value) {
         viewModel.progress.value.values.count { it.effectiveLevel() != null }
     }
+    val learningStats = remember(allLearnDecks, viewModel.progress.value, viewModel.studyLog.value) {
+        StatsCalculator.compute(
+            decks = allLearnDecks,
+            progress = viewModel.progress.value,
+            studyLog = viewModel.studyLog.value
+        )
+    }
 
     fun startReview(due: List<DueWord>) {
         if (due.isEmpty()) return
@@ -188,7 +200,12 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         )
     }
 
-    VocabTheme(fontScale = viewModel.appSettings.value.fontScale) {
+    val darkTheme = when (viewModel.appSettings.value.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    VocabTheme(fontScale = viewModel.appSettings.value.fontScale, darkTheme = darkTheme) {
         AppBackdrop(backgroundPath = viewModel.appSettings.value.backgroundImagePath) {
         when {
             activeQuiz != null -> key(activeQuiz) {
@@ -288,6 +305,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
 
             selectedDeck != null -> DeckDetailScreen(
                 deck = selectedDeck!!,
+                progress = viewModel.progress.value,
                 onPlayAudio = ::playWordAudio,
                 onBack = { selectedDeck = null }
             )
@@ -304,6 +322,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                                     0 -> "我的词库"
                                     1 -> "背单词"
                                     2 -> "今日巩固"
+                                    3 -> "学习统计"
                                     else -> "设置"
                                 }
                             )
@@ -346,6 +365,12 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         NavigationBarItem(
                             selected = currentTab == 3,
                             onClick = { currentTab = 3 },
+                            icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                            label = { Text("统计") }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == 4,
+                            onClick = { currentTab = 4 },
                             icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                             label = { Text("设置") }
                         )
@@ -395,8 +420,17 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         padding = padding
                     )
 
+                    3 -> StatsScreen(
+                        stats = learningStats,
+                        dueCount = dueWords.size,
+                        onOpenDueList = { showDueList = true },
+                        onGoToStudy = { currentTab = 1 },
+                        padding = padding
+                    )
+
                     else -> SettingsScreen(
                         settings = viewModel.appSettings.value,
+                        onThemeModeChange = viewModel::setThemeMode,
                         onFontScaleChange = viewModel::updateFontScale,
                         onPickImage = { imagePicker.launch(arrayOf("image/*")) },
                         onClearImage = viewModel::clearBackgroundImage,
@@ -624,6 +658,7 @@ private fun ImportDeckDialog(
 @Composable
 private fun DeckDetailScreen(
     deck: Deck,
+    progress: Map<String, ProgressRecord>,
     onPlayAudio: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -676,7 +711,12 @@ private fun DeckDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsIndexed(filtered) { index, word ->
-                    WordRow(index + 1, word, onPlayAudio)
+                    WordRow(
+                        index = index + 1,
+                        word = word,
+                        level = progress[deckProgressKey(deck.id, word.word)]?.effectiveLevel(),
+                        onPlayAudio = onPlayAudio
+                    )
                 }
             }
         }
@@ -684,7 +724,7 @@ private fun DeckDetailScreen(
 }
 
 @Composable
-private fun WordRow(index: Int, word: Word, onPlayAudio: (String) -> Unit) {
+private fun WordRow(index: Int, word: Word, level: Int?, onPlayAudio: (String) -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -709,6 +749,8 @@ private fun WordRow(index: Int, word: Word, onPlayAudio: (String) -> Unit) {
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     PhoneticRow(word, onPlayAudio)
+                    Spacer(Modifier.width(6.dp))
+                    LevelBadge(level)
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(word.fullMeaning ?: word.meaning, style = MaterialTheme.typography.bodyMedium)

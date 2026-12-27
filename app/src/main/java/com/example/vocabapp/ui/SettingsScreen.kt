@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.TextFields
@@ -52,6 +53,7 @@ private val FONT_OPTIONS = listOf(
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    onThemeModeChange: (String) -> Unit,
     onFontScaleChange: (Float) -> Unit,
     onPickImage: () -> Unit,
     onClearImage: () -> Unit,
@@ -75,6 +77,24 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        SettingsSection(icon = Icons.Default.DarkMode, title = "外观主题") {
+            Text(
+                "切换浅色 / 深色界面，跟随系统会随手机设置自动变化。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (mode, label) ->
+                    FilterChip(
+                        selected = settings.themeMode == mode,
+                        onClick = { onThemeModeChange(mode) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
         SettingsSection(icon = Icons.Default.TextFields, title = "字体大小") {
             Text("调整全应用文字大小", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
