@@ -456,6 +456,8 @@ private fun AddWordsDialog(
     val deck = decks.firstOrNull { it.id == deckId } ?: decks.firstOrNull()
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var fromText by remember { mutableStateOf("1") }
+    var toText by remember { mutableStateOf("50") }
     var inputWord by remember { mutableStateOf("") }
     var inputMeaning by remember { mutableStateOf("") }
     var inputExample by remember { mutableStateOf("") }
@@ -467,6 +469,15 @@ private fun AddWordsDialog(
         if (q.isEmpty()) all else all.filter { it.word.contains(q, true) || it.meaning.contains(q, true) }
     }
     val selectable = candidates.filterNot { it.word.trim().lowercase() in existingKeys }
+
+    val allWords = deck?.words ?: emptyList()
+    val addableInDeck = allWords.filterNot { it.word.trim().lowercase() in existingKeys }
+    val total = allWords.size
+    val safeFrom = fromText.toIntOrNull()?.coerceIn(1, total.coerceAtLeast(1)) ?: 1
+    val safeTo = toText.toIntOrNull()?.coerceIn(safeFrom, total.coerceAtLeast(1)) ?: safeFrom
+    val rangeWords = if (total > 0) allWords.subList(safeFrom - 1, safeTo) else emptyList()
+    val rangeKeys = rangeWords.map { it.word.trim().lowercase() }.toSet()
+    val rangeAddable = rangeWords.filterNot { it.word.trim().lowercase() in existingKeys }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -493,7 +504,13 @@ private fun AddWordsDialog(
                             decks.forEach { item ->
                                 FilterChip(
                                     selected = deck?.id == item.id,
-                                    onClick = { deckId = item.id; query = ""; selected = emptySet() },
+                                    onClick = {
+                                        deckId = item.id
+                                        query = ""
+                                        selected = emptySet()
+                                        fromText = "1"
+                                        toText = minOf(50, item.words.size.coerceAtLeast(1)).toString()
+                                    },
                                     label = { Text(item.name) }
                                 )
                             }
@@ -513,6 +530,52 @@ private fun AddWordsDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        HorizontalDivider()
+                        Text(
+                            "按词库序号范围批量勾选（第 1 个起）",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = fromText,
+                                onValueChange = { fromText = it.filter { c -> c.isDigit() }.take(5) },
+                                label = { Text("从第几个") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = toText,
+                                onValueChange = { toText = it.filter { c -> c.isDigit() }.take(5) },
+                                label = { Text("到第几个") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = {
+                                    selected = selected + rangeAddable.map { it.word.trim().lowercase() }
+                                },
+                                enabled = rangeAddable.isNotEmpty(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("勾选第 $safeFrom ~ $safeTo 个", maxLines = 1)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            TextButton(onClick = { selected = selected - rangeKeys }) {
+                                Text("取消范围内")
+                            }
+                        }
+                        Text(
+                            "词库共 $total 词 · 范围内可勾选 ${rangeAddable.size} 词（已在本组自动跳过）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        HorizontalDivider()
                         Text(
                             "已选 ${selected.size} 词 · 已在本组的单词自动跳过",
                             style = MaterialTheme.typography.labelSmall,
@@ -527,14 +590,14 @@ private fun AddWordsDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            val k = word.word.lowercase()
+                                            val k = word.word.trim().lowercase()
                                             selected = if (k in selected) selected - k else selected + k
                                         }
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Checkbox(
-                                        checked = word.word.lowercase() in selected,
+                                        checked = word.word.trim().lowercase() in selected,
                                         onCheckedChange = null
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
@@ -549,10 +612,7 @@ private fun AddWordsDialog(
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = { selected = selectable.take(50).map { it.word.lowercase() }.toSet() }
-                            ) { Text("选中前 50 个") }
+                        Row(horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { selected = emptySet() }) { Text("清空勾选") }
                         }
                     }
@@ -597,7 +657,7 @@ private fun AddWordsDialog(
                 TextButton(
                     enabled = selected.isNotEmpty(),
                     onClick = {
-                        val toAdd = selectable.filter { it.word.lowercase() in selected }
+                        val toAdd = addableInDeck.filter { it.word.trim().lowercase() in selected }
                         if (toAdd.isNotEmpty()) onAdd(toAdd)
                         onDismiss()
                     }
