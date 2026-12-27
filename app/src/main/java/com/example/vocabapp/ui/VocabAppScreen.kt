@@ -114,6 +114,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var selfTestEnabled by remember { mutableStateOf(true) }
     var reviewMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
     var activeQuiz by remember { mutableStateOf<QuizConfig?>(null) }
+    var showReciteSetup by remember { mutableStateOf(false) }
+    var reciteConfig by remember { mutableStateOf<ReciteConfig?>(null) }
     val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
         ?: viewModel.decks.value.firstOrNull()
     val context = LocalContext.current
@@ -192,6 +194,40 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     onExit = { activeQuiz = null }
                 )
             }
+
+            reciteConfig != null -> key(reciteConfig) {
+                val config = reciteConfig!!
+                ReciteScreen(
+                    config = config,
+                    onPlayAudio = ::playWordAudio,
+                    onExit = {
+                        reciteConfig = null
+                        showReciteSetup = true
+                    },
+                    onComplete = {
+                        reciteConfig = null
+                        showReciteSetup = false
+                        activeQuiz = QuizConfig(
+                            deck = config.deck,
+                            mode = config.quizMode,
+                            items = config.words.map { QuizItem(config.deck.id, it) },
+                            poolByDeckId = viewModel.decks.value.associate { it.id to it.words }
+                        )
+                    }
+                )
+            }
+
+            showReciteSetup -> ReciteSetupScreen(
+                decks = viewModel.decks.value,
+                initialDeck = studyDeck,
+                initialMode = studyMode,
+                onPlayAudio = ::playWordAudio,
+                onStart = {
+                    showReciteSetup = false
+                    reciteConfig = it
+                },
+                onBack = { showReciteSetup = false }
+            )
 
             showDueList -> DueListScreen(
                 due = dueWords,
@@ -292,6 +328,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         selfTestEnabled = selfTestEnabled,
                         onSelfTestChange = { selfTestEnabled = it },
                         onStartQuiz = { studyDeck?.let { activeQuiz = QuizConfig(it, studyMode) } },
+                        onStartRecite = { showReciteSetup = true },
                         onGoToDecks = { currentTab = 0 },
                         padding = padding
                     )
