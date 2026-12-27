@@ -124,6 +124,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var reciteConfig by remember { mutableStateOf<ReciteConfig?>(null) }
     var showGroupList by remember { mutableStateOf(false) }
     var showPk by remember { mutableStateOf(false) }
+    var showCheck by remember { mutableStateOf(false) }
     var selectedGroupId by remember { mutableStateOf<String?>(null) }
     val selectedGroup = viewModel.groups.value.firstOrNull { it.id == selectedGroupId }
     val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
@@ -263,6 +264,14 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 levelInfo = levelInfo,
                 decks = allLearnDecks,
                 onBack = { showPk = false }
+            )
+
+            showCheck -> CheckScreen(
+                levelInfo = levelInfo,
+                decks = viewModel.decks.value,
+                groups = viewModel.groups.value,
+                onPlayAudio = ::playWordAudio,
+                onBack = { showCheck = false }
             )
 
             selectedGroup != null -> {
@@ -413,7 +422,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         groupCount = viewModel.groups.value.size,
                         onOpenGroups = { showGroupList = true },
                         levelInfo = levelInfo,
-                        onOpenPk = { showPk = true },
+                        onOpenPk = { showCheck = false; showPk = true },
+                        onOpenCheck = { showPk = false; showCheck = true },
                         onGoToDecks = { currentTab = 0 },
                         padding = padding
                     )
