@@ -116,8 +116,14 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var activeQuiz by remember { mutableStateOf<QuizConfig?>(null) }
     var showReciteSetup by remember { mutableStateOf(false) }
     var reciteConfig by remember { mutableStateOf<ReciteConfig?>(null) }
+    var showGroupList by remember { mutableStateOf(false) }
+    var selectedGroupId by remember { mutableStateOf<String?>(null) }
+    val selectedGroup = viewModel.groups.value.firstOrNull { it.id == selectedGroupId }
     val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
         ?: viewModel.decks.value.firstOrNull()
+    val allLearnDecks = remember(viewModel.decks.value, viewModel.groups.value) {
+        viewModel.decks.value + viewModel.groups.value.map { it.asDeck() }
+    }
     val context = LocalContext.current
     DisposableEffect(Unit) { onDispose { WordAudioPlayer.stop() } }
     fun playWordAudio(word: String) {
@@ -165,8 +171,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         }
     }
 
-    val dueWords = remember(viewModel.decks.value, viewModel.progress.value) {
-        EbbinghausScheduler.dueWords(viewModel.decks.value, viewModel.progress.value)
+    val dueWords = remember(allLearnDecks, viewModel.progress.value) {
+        EbbinghausScheduler.dueWords(allLearnDecks, viewModel.progress.value)
     }
     val testedCount = remember(viewModel.progress.value) {
         viewModel.progress.value.values.count { it.effectiveLevel() != null }
@@ -178,7 +184,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             deck = due.first().deck,
             mode = reviewMode,
             items = due.map { QuizItem(it.deck.id, it.word) },
-            poolByDeckId = viewModel.decks.value.associate { it.id to it.words }
+            poolByDeckId = allLearnDecks.associate { it.id to it.words }
         )
     }
 
@@ -211,7 +217,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                             deck = config.deck,
                             mode = config.quizMode,
                             items = config.words.map { QuizItem(config.deck.id, it) },
-                            poolByDeckId = viewModel.decks.value.associate { it.id to it.words }
+                            poolByDeckId = allLearnDecks.associate { it.id to it.words }
                         )
                     }
                 )
@@ -227,6 +233,43 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     reciteConfig = it
                 },
                 onBack = { showReciteSetup = false }
+            )
+
+            selectedGroup != null -> {
+                val group = selectedGroup
+                val groupDeck = group.asDeck()
+                GroupDetailScreen(
+                    decks = viewModel.decks.value,
+                    group = group,
+                    progress = viewModel.progress.value,
+                    studyMode = studyMode,
+                    onStudyModeChange = { studyMode = it },
+                    onAddWords = { viewModel.addWordsToGroup(group.id, it) },
+                    onRemoveWord = { viewModel.removeWordFromGroup(group.id, it) },
+                    onStartRecite = {
+                        reciteConfig = ReciteConfig(groupDeck, group.words, studyMode)
+                    },
+                    onStartQuiz = {
+                        activeQuiz = QuizConfig(
+                            deck = groupDeck,
+                            mode = studyMode,
+                            items = group.words.map { QuizItem(groupDeck.id, it) },
+                            poolByDeckId = mapOf(groupDeck.id to group.words)
+                        )
+                    },
+                    onPlayAudio = ::playWordAudio,
+                    onBack = { selectedGroupId = null }
+                )
+            }
+
+            showGroupList -> GroupListScreen(
+                groups = viewModel.groups.value,
+                progress = viewModel.progress.value,
+                onCreate = viewModel::createGroup,
+                onRename = { group, name -> viewModel.renameGroup(group.id, name) },
+                onDelete = { viewModel.deleteGroup(it.id) },
+                onOpen = { selectedGroupId = it.id },
+                onBack = { showGroupList = false }
             )
 
             showDueList -> DueListScreen(
@@ -329,12 +372,14 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         onSelfTestChange = { selfTestEnabled = it },
                         onStartQuiz = { studyDeck?.let { activeQuiz = QuizConfig(it, studyMode) } },
                         onStartRecite = { showReciteSetup = true },
+                        groupCount = viewModel.groups.value.size,
+                        onOpenGroups = { showGroupList = true },
                         onGoToDecks = { currentTab = 0 },
                         padding = padding
                     )
 
                     2 -> DailyReviewScreen(
-                        decks = viewModel.decks.value,
+                        decks = allLearnDecks,
                         progress = viewModel.progress.value,
                         settings = viewModel.pushSettings.value,
                         onTogglePush = { updatePush(it) },

@@ -34,6 +34,9 @@ data class ProgressRecord(
 
 fun progressKey(deckId: String, word: String): String = "$deckId::${word.trim().lowercase()}"
 
+/** 学习进度键：小组使用带 GROUP_DECK_PREFIX 的唯一虚拟词库 ID，与原词库及其他小组完全隔离 */
+fun deckProgressKey(deckId: String, word: String): String = progressKey(deckId, word)
+
 /** 每日推送设置 */
 data class PushSettings(
     val enabled: Boolean = true,

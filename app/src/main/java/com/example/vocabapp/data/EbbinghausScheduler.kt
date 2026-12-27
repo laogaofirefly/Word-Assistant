@@ -85,7 +85,7 @@ object EbbinghausScheduler {
         val result = mutableListOf<DueWord>()
         decks.forEach { deck ->
             deck.words.forEach wordLoop@{ word ->
-                val record = progress[progressKey(deck.id, word.word)] ?: return@wordLoop
+                val record = progress[deckProgressKey(deck.id, word.word)] ?: return@wordLoop
                 val level = record.effectiveLevel() ?: return@wordLoop
                 if (!isDue(record, now)) return@wordLoop
                 result.add(

@@ -55,7 +55,7 @@ import com.example.vocabapp.data.ProficiencyCalculator
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
-import com.example.vocabapp.data.progressKey
+import com.example.vocabapp.data.deckProgressKey
 
 /** 一道题所属的词库与单词，支持跨词库混合巩固时精确记录进度 */
 data class QuizItem(val deckId: String, val word: Word)
@@ -149,7 +149,7 @@ private fun QuizFlow(
             currentChoice.level, spellLevel, currentChoice.correct, correct
         )
         spellAnswer = SpellAnswer(correct, elapsedMs, spellLevel, combined)
-        val key = progressKey(currentItem.deckId, currentWord.word)
+        val key = deckProgressKey(currentItem.deckId, currentWord.word)
         val prev = progress[key] ?: ProgressRecord()
         val now = System.currentTimeMillis()
         val nextCount = prev.reviewCount + 1
@@ -289,7 +289,7 @@ private fun QuizFlow(
                             val elapsedMs = (System.nanoTime() - questionStart) / 1_000_000L
                             val level = ProficiencyCalculator.recognizeLevel(option.isCorrect, elapsedMs)
                             choiceAnswer = ChoiceAnswer(optIndex, option.isCorrect, elapsedMs, level)
-                            val key = progressKey(item.deckId, word.word)
+                            val key = deckProgressKey(item.deckId, word.word)
                             val prev = progress[key] ?: ProgressRecord()
                             val now = System.currentTimeMillis()
                             val nextCount = prev.reviewCount + 1

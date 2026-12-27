@@ -13,6 +13,7 @@ import com.example.vocabapp.MainActivity
 import com.example.vocabapp.R
 import com.example.vocabapp.data.DeckRepository
 import com.example.vocabapp.data.EbbinghausScheduler
+import com.example.vocabapp.data.GroupRepository
 import com.example.vocabapp.data.ProgressRepository
 import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.SettingsRepository
@@ -58,7 +59,8 @@ object ReviewNotifier {
     /** 根据当日待巩固词表发送通知 */
     suspend fun sendDailyNotification(context: Context) {
         createChannel(context)
-        val decks = DeckRepository(context).loadDecks()
+        val decks = DeckRepository(context).loadDecks() +
+            GroupRepository(context).load().map { it.asDeck() }
         val progress = ProgressRepository(context).load()
         val due = EbbinghausScheduler.dueWords(decks, progress)
         val title = if (due.isEmpty()) "今日暂无需巩固的单词" else "今日需巩固 ${due.size} 个单词"

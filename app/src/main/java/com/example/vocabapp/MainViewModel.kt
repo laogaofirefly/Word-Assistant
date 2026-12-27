@@ -10,11 +10,16 @@ import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.BuiltInDictionary
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DeckRepository
+import com.example.vocabapp.data.GroupRepository
 import com.example.vocabapp.data.ImportOutcome
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.ProgressRepository
 import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.SettingsRepository
+import com.example.vocabapp.data.Word
+import com.example.vocabapp.data.WordGroup
+import com.example.vocabapp.data.deckProgressKey
+import com.example.vocabapp.data.groupDeckId
 import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.notification.ReviewNotifier
 import kotlinx.coroutines.launch
@@ -24,8 +29,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val progressRepository = ProgressRepository(application)
     private val settingsRepository = SettingsRepository(application)
     private val appPrefsRepository = AppPrefsRepository(application)
+    private val groupRepository = GroupRepository(application)
 
     val decks = mutableStateOf<List<Deck>>(emptyList())
+    val groups = mutableStateOf<List<WordGroup>>(emptyList())
+    /** 每个小组对应一个独立虚拟词库，使小组的熟练度、干扰项与复习排期互不干扰 */
+    val groupDecks: List<Deck> get() = groups.value.map { it.asDeck() }
     val progress = mutableStateOf<Map<String, ProgressRecord>>(emptyMap())
     val pushSettings = mutableStateOf(PushSettings())
     val appSettings = mutableStateOf(AppSettings())
@@ -38,6 +47,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() = viewModelScope.launch {
         reloadDecks()
+        reloadGroups()
         progress.value = progressRepository.load()
         pushSettings.value = settingsRepository.load()
         appSettings.value = appPrefsRepository.load()
@@ -146,6 +156,88 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun reloadDecks() {
         val loaded = repository.loadDecks()
         decks.value = BuiltInDictionary.enrich(getApplication(), loaded)
+    }
+
+    private suspend fun reloadGroups() {
+        groups.value = groupRepository.load().map { group ->
+            group.copy(words = BuiltInDictionary.enrichWords(getApplication(), group.words))
+        }
+    }
+
+    fun createGroup(name: String) = viewModelScope.launch {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            message.value = "请输入小组名称"
+            return@launch
+        }
+        val next = groups.value + WordGroup(name = trimmed)
+        groupRepository.save(next)
+        groups.value = next
+        message.value = "已创建小组「$trimmed」"
+    }
+
+    fun renameGroup(id: String, name: String) = viewModelScope.launch {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            message.value = "请输入小组名称"
+            return@launch
+        }
+        val next = groups.value.map { if (it.id == id) it.copy(name = trimmed) else it }
+        groupRepository.save(next)
+        groups.value = next
+        message.value = "小组已重命名为「$trimmed」"
+    }
+
+    fun deleteGroup(id: String) = viewModelScope.launch {
+        val target = groups.value.firstOrNull { it.id == id } ?: return@launch
+        val next = groups.value.filterNot { it.id == id }
+        groupRepository.save(next)
+        groups.value = next
+        val prefix = "${groupDeckId(id)}::"
+        val nextProgress = progress.value.filterNot { it.key.startsWith(prefix) }
+        if (nextProgress.size != progress.value.size) {
+            progress.value = nextProgress
+            progressRepository.save(nextProgress)
+        }
+        message.value = "已删除小组「${target.name}」"
+    }
+
+    fun addWordsToGroup(groupId: String, incoming: List<Word>) = viewModelScope.launch {
+        val enriched = BuiltInDictionary.enrichWords(getApplication(), incoming)
+        var added = 0
+        val next = groups.value.map { group ->
+            if (group.id != groupId) group else {
+                val seen = group.words.map { it.word.trim().lowercase() }.toMutableSet()
+                val toAdd = mutableListOf<Word>()
+                enriched.forEach { w ->
+                    val key = w.word.trim().lowercase()
+                    if (key.isNotEmpty() && seen.add(key)) toAdd.add(w)
+                }
+                added = toAdd.size
+                group.copy(words = group.words + toAdd)
+            }
+        }
+        groupRepository.save(next)
+        groups.value = next
+        message.value = if (added > 0) "已添加 $added 个单词到小组" else "这些单词已在小组中"
+    }
+
+    fun removeWordFromGroup(groupId: String, word: String) = viewModelScope.launch {
+        val key = word.trim().lowercase()
+        val next = groups.value.map { group ->
+            if (group.id == groupId) {
+                group.copy(words = group.words.filterNot { it.word.trim().lowercase() == key })
+            } else group
+        }
+        groupRepository.save(next)
+        groups.value = next
+        val progressKey = deckProgressKey(groupDeckId(groupId), word)
+        if (progressKey in progress.value) {
+            val nextProgress = progress.value - progressKey
+            progress.value = nextProgress
+            progressRepository.save(nextProgress)
+        }
+        message.value = "已从小组移除 $word"
     }
 
     fun deleteDeck(id: String) = viewModelScope.launch {

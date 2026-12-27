@@ -119,10 +119,8 @@ object BuiltInDictionary {
         }
     }
 
-    /** 为自行上传的词库补充内置词典中的音标与发音标记（不覆盖用户自带内容） */
-    fun enrich(context: Context, decks: List<Deck>): List<Deck> {
-        if (decks.none { !it.isBuiltIn }) return decks
-        val db = open(context) ?: return decks
+    private fun dictionaryInfo(context: Context): HashMap<String, Pair<String?, Boolean>>? {
+        val db = open(context) ?: return null
         return try {
             val info = HashMap<String, Pair<String?, Boolean>>()
             db.rawQuery("SELECT word, phonetic FROM words", null).use { c ->
@@ -137,19 +135,36 @@ object BuiltInDictionary {
                     info[key] = (old?.first) to true
                 }
             }
-            decks.map { deck ->
-                if (deck.isBuiltIn) deck else deck.copy(
-                    words = deck.words.map { w ->
-                        val extra = info[w.word.lowercase()]
-                        if (extra == null) w else w.copy(
-                            phonetic = w.phonetic ?: extra.first,
-                            hasAudio = w.hasAudio || extra.second
-                        )
-                    }
-                )
-            }
+            info
         } finally {
             db.close()
+        }
+    }
+
+    private fun enrichWords(
+        words: List<Word>,
+        info: Map<String, Pair<String?, Boolean>>
+    ): List<Word> = words.map { w ->
+        val extra = info[w.word.lowercase()]
+        if (extra == null) w else w.copy(
+            phonetic = w.phonetic ?: extra.first,
+            hasAudio = w.hasAudio || extra.second
+        )
+    }
+
+    /** 为任意词条列表补充内置词典中的音标与发音标记（不覆盖用户自带内容） */
+    fun enrichWords(context: Context, words: List<Word>): List<Word> {
+        if (words.isEmpty()) return words
+        val info = dictionaryInfo(context) ?: return words
+        return enrichWords(words, info)
+    }
+
+    /** 为自行上传的词库补充内置词典中的音标与发音标记（不覆盖用户自带内容） */
+    fun enrich(context: Context, decks: List<Deck>): List<Deck> {
+        if (decks.none { !it.isBuiltIn }) return decks
+        val info = dictionaryInfo(context) ?: return decks
+        return decks.map { deck ->
+            if (deck.isBuiltIn) deck else deck.copy(words = enrichWords(deck.words, info))
         }
     }
 
