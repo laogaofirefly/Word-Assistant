@@ -35,6 +35,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** 局域网 PK 界面状态 */
 sealed interface PkUiState {
@@ -105,6 +106,9 @@ class PkManager(
     private var broadcastJob: Job? = null
     private var scanJob: Job? = null
     private var guestJob: Job? = null
+    private var heartbeatJob: Job? = null
+    /** 最近一次收到对端消息的时间，用于区分空闲波动与真正断线 */
+    private val lastPeerSeen = AtomicLong(0L)
 
     private var serverSocket: ServerSocket? = null
     private var scanSocket: DatagramSocket? = null
@@ -168,14 +172,15 @@ class PkManager(
                 if (token != sessionToken) return@launch
                 serverSocket = server
                 broadcastJob = launch {
-                    broadcastRoom(token, host.name, PkConstants.TCP_PORT, deck.name, roundCount)
+                    // 对局开始后仍继续广播，扫描端可见「对战中」而不是房间凭空消失
+                    broadcastRoom(token, host.name, PkConstants.TCP_PORT, deck.name, roundCount) {
+                        state is PkUiState.Playing
+                    }
                 }
 
                 val socket = server.accept()
                 localSocket = socket
                 if (token != sessionToken) return@launch
-                broadcastJob?.cancel()
-                broadcastJob = null
                 socket.tcpNoDelay = true
                 peerSocket = socket
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
@@ -213,12 +218,17 @@ class PkManager(
                         )
                     }
                 }
+                startHeartbeat(token)
 
                 while (true) {
                     val line = reader.readLine() ?: break
                     if (token != sessionToken) break
                     val obj = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                    lastPeerSeen.set(System.currentTimeMillis())
                     when (obj.optString("type")) {
+                        "ping" -> writeLineInternal(PkProtocol.pong())
+                        "pong" -> Unit
+
                         "answer" -> {
                             val ans = PkProtocol.parseAnswer(obj) ?: continue
                             synchronized(answerLock) {
@@ -282,7 +292,8 @@ class PkManager(
         hostName: String,
         port: Int,
         deckName: String,
-        rounds: Int
+        rounds: Int,
+        playingProvider: () -> Boolean
     ) {
         val socket = try {
             DatagramSocket().apply { broadcast = true }
@@ -290,9 +301,10 @@ class PkManager(
             return
         }
         try {
-            val payload = PkProtocol.room(hostName, port, deckName, rounds).toByteArray(Charsets.UTF_8)
             val targets = broadcastTargets()
             while (currentCoroutineContext().isActive && token == sessionToken) {
+                val payload = PkProtocol.room(hostName, port, deckName, rounds, playingProvider())
+                    .toByteArray(Charsets.UTF_8)
                 targets.forEach { addr ->
                     runCatching {
                         socket.send(
@@ -303,7 +315,7 @@ class PkManager(
                         )
                     }
                 }
-                delay(1200)
+                delay(800)
             }
         } catch (e: CancellationException) {
             throw e
@@ -440,7 +452,7 @@ class PkManager(
             scanSocket = socket
             val rooms = linkedMapOf<String, PkRoomInfo>()
             val startedAt = System.currentTimeMillis()
-            val duration = 12_000L
+            val duration = 20_000L
             try {
                 while (currentCoroutineContext().isActive &&
                     token == sessionToken &&
@@ -449,7 +461,7 @@ class PkManager(
                     val now = System.currentTimeMillis()
                     val iterator = rooms.entries.iterator()
                     while (iterator.hasNext()) {
-                        if (now - iterator.next().value.updatedAt > 8_000L) iterator.remove()
+                        if (now - iterator.next().value.updatedAt > 10_000L) iterator.remove()
                     }
                     try {
                         val buffer = ByteArray(4096)
@@ -552,12 +564,17 @@ class PkManager(
                         )
                     }
                 }
+                startHeartbeat(token)
 
                 while (true) {
                     val line = reader.readLine() ?: break
                     if (token != sessionToken) break
                     val msg = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                    lastPeerSeen.set(System.currentTimeMillis())
                     when (msg.optString("type")) {
+                        "ping" -> writeLineInternal(PkProtocol.pong())
+                        "pong" -> Unit
+
                         "result" -> {
                             val r = PkProtocol.parseResult(msg) ?: continue
                             post {
@@ -684,20 +701,47 @@ class PkManager(
         broadcastJob?.cancel()
         scanJob?.cancel()
         guestJob?.cancel()
+        heartbeatJob?.cancel()
         hostJob = null
         broadcastJob = null
         scanJob = null
         guestJob = null
+        heartbeatJob = null
     }
 
-    private fun sendBye() {
-        val hasWriter = peerWriter != null
-        if (hasWriter) {
-            writeLineInternal(JSONObject().put("type", "bye").toString())
+    /** 每 4 秒发送心跳保持连接活跃；仅在连续 30 秒完全收不到对端消息时判定真正断线 */
+    private fun startHeartbeat(token: Int) {
+        heartbeatJob?.cancel()
+        lastPeerSeen.set(System.currentTimeMillis())
+        heartbeatJob = scope.launch(Dispatchers.IO) {
+            while (currentCoroutineContext().isActive && token == sessionToken) {
+                delay(4_000L)
+                if (token != sessionToken) break
+                if (System.currentTimeMillis() - lastPeerSeen.get() > 30_000L) {
+                    post {
+                        if (token == sessionToken) {
+                            val cur = state as? PkUiState.Playing
+                            if (cur != null && !isSummaryShown(cur)) {
+                                state = PkUiState.Error("长时间未收到对方响应，连接已断开，可返回大厅重新联机")
+                            }
+                        }
+                    }
+                    break
+                }
+                writeLineInternal(PkProtocol.ping())
+            }
         }
     }
 
-    private fun closeSockets() {
+    private fun sendBye() {
+        synchronized(writeLock) {
+            if (peerWriter != null) {
+                writeLineInternal(JSONObject().put("type", "bye").toString())
+            }
+        }
+    }
+
+    private fun closeSockets() = synchronized(writeLock) {
         runCatching { serverSocket?.close() }
         runCatching { scanSocket?.close() }
         runCatching { peerSocket?.close() }

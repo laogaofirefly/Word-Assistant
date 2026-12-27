@@ -34,6 +34,7 @@ data class PkRoomInfo(
     val port: Int,
     val deckName: String,
     val rounds: Int,
+    val playing: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -132,13 +133,19 @@ object PkProtocol {
         .put("guestTotal", r.guestTotal)
         .toString()
 
-    fun room(hostName: String, port: Int, deckName: String, rounds: Int): String = JSONObject()
-        .put("type", "room")
-        .put("host", hostName)
-        .put("port", port)
-        .put("deck", deckName)
-        .put("rounds", rounds)
-        .toString()
+    fun room(hostName: String, port: Int, deckName: String, rounds: Int, playing: Boolean = false): String =
+        JSONObject()
+            .put("type", "room")
+            .put("host", hostName)
+            .put("port", port)
+            .put("deck", deckName)
+            .put("rounds", rounds)
+            .put("playing", playing)
+            .toString()
+
+    /** 心跳消息：保持 TCP 连接活跃，避免因 Wi-Fi 省电或空闲超时被静默断开 */
+    fun ping(): String = JSONObject().put("type", "ping").toString()
+    fun pong(): String = JSONObject().put("type", "pong").toString()
 
     fun parsePlayer(obj: JSONObject): PkPlayer = PkPlayer(
         name = obj.optString("name").ifBlank { "玩家" }.take(16),
@@ -203,7 +210,8 @@ object PkProtocol {
             address = address,
             port = port,
             deckName = obj.optString("deck").ifBlank { "词库" }.take(24),
-            rounds = obj.optInt("rounds", PkConstants.DEFAULT_ROUNDS).coerceIn(1, 50)
+            rounds = obj.optInt("rounds", PkConstants.DEFAULT_ROUNDS).coerceIn(1, 50),
+            playing = obj.optBoolean("playing", false)
         )
     }
 }

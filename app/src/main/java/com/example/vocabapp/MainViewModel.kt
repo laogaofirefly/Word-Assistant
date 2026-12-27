@@ -5,9 +5,12 @@ import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vocabapp.check.CheckManager
 import com.example.vocabapp.data.AppPrefsRepository
 import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.BuiltInDictionary
+import com.example.vocabapp.data.CheckHistoryItem
+import com.example.vocabapp.data.CheckHistoryRepository
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DeckRepository
 import com.example.vocabapp.data.GroupRepository
@@ -24,7 +27,10 @@ import com.example.vocabapp.data.deckProgressKey
 import com.example.vocabapp.data.groupDeckId
 import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.notification.ReviewNotifier
+import com.example.vocabapp.pk.PkManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = DeckRepository(application)
@@ -33,6 +39,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appPrefsRepository = AppPrefsRepository(application)
     private val groupRepository = GroupRepository(application)
     private val studyLogRepository = StudyLogRepository(application)
+    private val checkHistoryRepository = CheckHistoryRepository(application)
+
+    /** 局域网会话由 ViewModel 持有：屏幕旋转、主题切换或后台返回导致 Activity 重建时不会误关连接 */
+    val pkManager = PkManager(application, viewModelScope)
+    val checkManager = CheckManager(application, viewModelScope) { item ->
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = checkHistoryRepository.add(item)
+            withContext(Dispatchers.Main) { checkHistory.value = updated }
+        }
+    }
+    val checkHistory = mutableStateOf<List<CheckHistoryItem>>(emptyList())
+
+    fun clearCheckHistory() = viewModelScope.launch(Dispatchers.IO) {
+        checkHistoryRepository.clear()
+        withContext(Dispatchers.Main) { checkHistory.value = emptyList() }
+    }
+
+    override fun onCleared() {
+        pkManager.close()
+        checkManager.close()
+        super.onCleared()
+    }
 
     val decks = mutableStateOf<List<Deck>>(emptyList())
     val groups = mutableStateOf<List<WordGroup>>(emptyList())
@@ -55,6 +83,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reloadGroups()
         progress.value = progressRepository.load()
         studyLog.value = studyLogRepository.load()
+        checkHistory.value = checkHistoryRepository.load()
         pushSettings.value = settingsRepository.load()
         appSettings.value = appPrefsRepository.load()
         ReviewNotifier.ensureDailyAlarm(getApplication(), pushSettings.value)

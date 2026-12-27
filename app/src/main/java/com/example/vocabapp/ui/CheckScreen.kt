@@ -56,14 +56,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +69,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,9 +84,7 @@ import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -102,28 +97,15 @@ private enum class WordSource { Selected, Deck, Group }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CheckScreen(
+    manager: CheckManager,
+    history: List<CheckHistoryItem>,
+    onClearHistory: () -> Unit,
     levelInfo: LevelInfo,
     decks: List<Deck>,
     groups: List<WordGroup>,
     onPlayAudio: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val repository = remember { CheckHistoryRepository(context.applicationContext) }
-    var history by remember { mutableStateOf<List<CheckHistoryItem>>(emptyList()) }
-    LaunchedEffect(Unit) { history = repository.load() }
-
-    val manager = remember {
-        CheckManager(context.applicationContext, scope) { item ->
-            scope.launch(Dispatchers.IO) {
-                val updated = repository.add(item)
-                withContext(Dispatchers.Main) { history = updated }
-            }
-        }
-    }
-    DisposableEffect(Unit) { onDispose { manager.close() } }
-
     var view by remember { mutableStateOf(CheckView.RoleSelect) }
     var showHistory by remember { mutableStateOf(false) }
     val state = manager.state
@@ -171,12 +153,7 @@ fun CheckScreen(
             when {
                 showHistory -> CheckHistoryScreen(
                     history = history,
-                    onClear = {
-                        scope.launch(Dispatchers.IO) {
-                            repository.clear()
-                            history = emptyList()
-                        }
-                    },
+                    onClear = onClearHistory,
                     onPlayAudio = onPlayAudio
                 )
 
@@ -777,7 +754,7 @@ private fun CheckScanning(
 
         state.rooms.forEach { room ->
             Card(
-                modifier = Modifier.fillMaxWidth().clickable { onJoin(room) },
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !room.checking) { onJoin(room) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -788,12 +765,19 @@ private fun CheckScanning(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("${room.hostName} 的检查房间", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "${room.scope} · ${room.count} 词 · ${room.address}",
+                            "${room.scope} · ${room.count} 词 · ${room.address}" +
+                                if (room.checking) " · 检查中" else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text("加入", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        if (room.checking) "检查中" else "加入",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (room.checking) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }

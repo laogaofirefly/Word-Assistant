@@ -261,12 +261,16 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             )
 
             showPk -> PkScreen(
+                manager = viewModel.pkManager,
                 levelInfo = levelInfo,
                 decks = allLearnDecks,
                 onBack = { showPk = false }
             )
 
             showCheck -> CheckScreen(
+                manager = viewModel.checkManager,
+                history = viewModel.checkHistory.value,
+                onClearHistory = viewModel::clearCheckHistory,
                 levelInfo = levelInfo,
                 decks = viewModel.decks.value,
                 groups = viewModel.groups.value,

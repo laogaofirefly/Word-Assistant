@@ -36,6 +36,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** 单词检查会话状态 */
 sealed interface CheckUiState {
@@ -108,6 +109,8 @@ class CheckManager(
     private var broadcastJob: Job? = null
     private var scanJob: Job? = null
     private var guestJob: Job? = null
+    private var heartbeatJob: Job? = null
+    private val lastPeerSeen = AtomicLong(0L)
 
     private var serverSocket: ServerSocket? = null
     private var scanSocket: DatagramSocket? = null
@@ -156,14 +159,15 @@ class CheckManager(
                 if (token != sessionToken) return@launch
                 serverSocket = server
                 broadcastJob = launch {
-                    broadcastRoom(token, host, scopeLabel, words.size)
+                    // 检查开始后继续广播，扫描端可见「检查中」而不是房间消失
+                    broadcastRoom(token, host, scopeLabel, words.size) {
+                        state is CheckUiState.Reciting
+                    }
                 }
 
                 val socket = server.accept()
                 localSocket = socket
                 if (token != sessionToken) return@launch
-                broadcastJob?.cancel()
-                broadcastJob = null
                 socket.tcpNoDelay = true
                 peerSocket = socket
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
@@ -189,12 +193,18 @@ class CheckManager(
                         )
                     }
                 }
+                startHeartbeat(token)
 
                 while (true) {
                     val line = reader.readLine() ?: break
                     if (token != sessionToken) break
                     val obj = runCatching { JSONObject(line) }.getOrNull() ?: continue
-                    if (obj.optString("type") == "bye") break
+                    lastPeerSeen.set(System.currentTimeMillis())
+                    when (obj.optString("type")) {
+                        "check_ping" -> writeLineInternal(CheckProtocol.pong())
+                        "check_pong" -> Unit
+                        "bye" -> break
+                    }
                     val judgement = CheckProtocol.parseJudge(obj) ?: continue
                     val cur = state as? CheckUiState.Reciting ?: continue
                     if (cur.finished || judgement.first != cur.judgements.size) continue
@@ -280,17 +290,24 @@ class CheckManager(
         }
     }
 
-    private suspend fun broadcastRoom(token: Int, hostName: String, scope: String, count: Int) {
+    private suspend fun broadcastRoom(
+        token: Int,
+        hostName: String,
+        scope: String,
+        count: Int,
+        checkingProvider: () -> Boolean
+    ) {
         val socket = try {
             DatagramSocket().apply { broadcast = true }
         } catch (e: Exception) {
             return
         }
         try {
-            val payload = CheckProtocol.room(hostName, CheckConstants.TCP_PORT, scope, count)
-                .toByteArray(Charsets.UTF_8)
             val targets = broadcastTargets()
             while (currentCoroutineContext().isActive && token == sessionToken) {
+                val payload = CheckProtocol.room(
+                    hostName, CheckConstants.TCP_PORT, scope, count, checkingProvider()
+                ).toByteArray(Charsets.UTF_8)
                 targets.forEach { addr ->
                     runCatching {
                         socket.send(
@@ -301,7 +318,7 @@ class CheckManager(
                         )
                     }
                 }
-                delay(1200)
+                delay(800)
             }
         } catch (e: CancellationException) {
             throw e
@@ -368,12 +385,12 @@ class CheckManager(
             try {
                 while (currentCoroutineContext().isActive &&
                     token == sessionToken &&
-                    System.currentTimeMillis() - startedAt < 12_000L
+                    System.currentTimeMillis() - startedAt < 20_000L
                 ) {
                     val now = System.currentTimeMillis()
                     val iterator = rooms.entries.iterator()
                     while (iterator.hasNext()) {
-                        if (now - iterator.next().value.updatedAt > 8_000L) iterator.remove()
+                        if (now - iterator.next().value.updatedAt > 10_000L) iterator.remove()
                     }
                     try {
                         val buffer = ByteArray(4096)
@@ -471,12 +488,18 @@ class CheckManager(
                         )
                     }
                 }
+                startHeartbeat(token)
 
                 while (true) {
                     val incoming = reader.readLine() ?: break
                     if (token != sessionToken) break
                     val msg = runCatching { JSONObject(incoming) }.getOrNull() ?: continue
-                    if (msg.optString("type") == "bye") break
+                    lastPeerSeen.set(System.currentTimeMillis())
+                    when (msg.optString("type")) {
+                        "check_ping" -> writeLineInternal(CheckProtocol.pong())
+                        "check_pong" -> Unit
+                        "bye" -> break
+                    }
                 }
                 if (token == sessionToken) {
                     post {
@@ -538,6 +561,7 @@ class CheckManager(
     // ------------------------------------------------------------------ 会话控制
 
     fun backToIdle() {
+        sendBye()
         val token = beginSession()
         post {
             if (token == sessionToken) state = CheckUiState.Idle
@@ -545,6 +569,7 @@ class CheckManager(
     }
 
     fun close() {
+        sendBye()
         beginSession()
         state = CheckUiState.Idle
     }
@@ -562,13 +587,54 @@ class CheckManager(
         broadcastJob?.cancel()
         scanJob?.cancel()
         guestJob?.cancel()
+        heartbeatJob?.cancel()
         hostJob = null
         broadcastJob = null
         scanJob = null
         guestJob = null
+        heartbeatJob = null
     }
 
-    private fun closeSockets() {
+    /** 每 4 秒心跳保活；仅连续 30 秒收不到对端消息才判定真正断线 */
+    private fun startHeartbeat(token: Int) {
+        heartbeatJob?.cancel()
+        lastPeerSeen.set(System.currentTimeMillis())
+        heartbeatJob = scope.launch(Dispatchers.IO) {
+            while (currentCoroutineContext().isActive && token == sessionToken) {
+                delay(4_000L)
+                if (token != sessionToken) break
+                if (System.currentTimeMillis() - lastPeerSeen.get() > 30_000L) {
+                    post {
+                        if (token == sessionToken) {
+                            val unfinished = when (val cur = state) {
+                                is CheckUiState.Reciting -> !cur.finished
+                                is CheckUiState.Checking -> !cur.finished
+                                else -> false
+                            }
+                            if (unfinished) {
+                                state = CheckUiState.Error("长时间未收到对方响应，连接已断开，可返回角色选择重试")
+                            }
+                        }
+                    }
+                    break
+                }
+                writeLineInternal(CheckProtocol.ping())
+            }
+        }
+    }
+
+    private fun sendBye() {
+        synchronized(writeLock) {
+            val writer = peerWriter ?: return@synchronized
+            runCatching {
+                writer.write(CheckProtocol.bye())
+                writer.newLine()
+                writer.flush()
+            }
+        }
+    }
+
+    private fun closeSockets() = synchronized(writeLock) {
         runCatching { serverSocket?.close() }
         runCatching { scanSocket?.close() }
         runCatching { peerSocket?.close() }

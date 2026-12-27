@@ -50,14 +50,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +63,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,17 +79,12 @@ import com.example.vocabapp.pk.PkUiState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PkScreen(
+    manager: PkManager,
     levelInfo: LevelInfo,
     decks: List<Deck>,
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val manager = remember { PkManager(context.applicationContext, scope) }
     val clipboard = LocalClipboardManager.current
-    DisposableEffect(Unit) {
-        onDispose { manager.close() }
-    }
     val state = manager.state
     val me = PkPlayer(manager.myName, levelInfo.level, levelInfo.title)
 
@@ -104,7 +96,7 @@ fun PkScreen(
                 title = { Text("局域网联机 PK") },
                 navigationIcon = {
                     IconButton(onClick = {
-                        manager.close()
+                        manager.backToHome()
                         onBack()
                     }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -520,7 +512,7 @@ private fun PkScanning(
         } else {
             state.rooms.forEach { room ->
                 Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onJoin(room) },
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = !room.playing) { onJoin(room) },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Row(
@@ -549,16 +541,18 @@ private fun PkScanning(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "词库：${room.deckName} · ${room.rounds} 题 · ${room.address}",
+                                "词库：${room.deckName} · ${room.rounds} 题 · ${room.address}" +
+                                    if (room.playing) " · 对战中" else "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(
-                            "加入",
+                            if (room.playing) "对战中" else "加入",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (room.playing) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.primary
                         )
                     }
                 }

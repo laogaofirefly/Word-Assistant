@@ -17,6 +17,7 @@ data class CheckRoomInfo(
     val port: Int,
     val scope: String,
     val count: Int,
+    val checking: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -31,13 +32,18 @@ data class CheckJudgement(
 
 /** 基于行的 JSON 文本协议：TCP 每行一条消息，UDP 广播房间 */
 object CheckProtocol {
-    fun room(hostName: String, port: Int, scope: String, count: Int): String = JSONObject()
-        .put("type", "check_room")
-        .put("host", hostName)
-        .put("port", port)
-        .put("scope", scope)
-        .put("count", count)
-        .toString()
+    fun room(hostName: String, port: Int, scope: String, count: Int, checking: Boolean = false): String =
+        JSONObject()
+            .put("type", "check_room")
+            .put("host", hostName)
+            .put("port", port)
+            .put("scope", scope)
+            .put("count", count)
+            .put("checking", checking)
+            .toString()
+
+    fun ping(): String = JSONObject().put("type", "check_ping").toString()
+    fun pong(): String = JSONObject().put("type", "check_pong").toString()
 
     fun parseRoom(obj: JSONObject, address: String): CheckRoomInfo? {
         if (obj.optString("type") != "check_room") return null
@@ -50,6 +56,7 @@ object CheckProtocol {
             port = port,
             scope = obj.optString("scope").ifBlank { "单词检查" }.take(40),
             count = obj.optInt("count", 0).coerceAtLeast(0),
+            checking = obj.optBoolean("checking", false),
             updatedAt = System.currentTimeMillis()
         )
     }
