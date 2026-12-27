@@ -8,6 +8,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 
 /** 本地词库持久化：以 JSON 文件保存在应用私有目录，后续可平滑替换为 Room/云端同步 */
 class DeckRepository(private val context: Context) {
@@ -17,24 +20,57 @@ class DeckRepository(private val context: Context) {
 
     suspend fun importFile(uri: Uri, fallbackName: String = "我的词库"): ImportOutcome =
         withContext(Dispatchers.IO) {
-            val text = try {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            val displayName = queryDisplayName(uri) ?: fallbackName
+            val deckName = displayName.substringBeforeLast('.').trim().ifBlank { fallbackName }
+            val extension = displayName.substringAfterLast('.', "").lowercase()
+            if (extension == "xls") {
+                return@withContext ImportOutcome(errorMessage = "暂不支持旧版 .xls，请另存为 .xlsx 或 .csv 后导入")
+            }
+            if (extension == "apkg") {
+                return@withContext ImportOutcome(errorMessage = "暂不支持 Anki .apkg 打包文件，请先在 Anki 中导出为 TSV / CSV / XML 后导入")
+            }
+            val bytes = try {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             } catch (e: Exception) {
                 null
             }
-            if (text == null) {
+            if (bytes == null) {
                 return@withContext ImportOutcome(errorMessage = "无法读取所选文件，请重新选择")
             }
-            val displayName = queryDisplayName(uri) ?: fallbackName
-            val deckName = displayName.substringBeforeLast('.').trim().ifBlank { fallbackName }
-            val extension = displayName.substringAfterLast('.', "")
-            doImport(deckName, text, extension)
+            val parsed = if (extension == "xlsx") {
+                XlsxParser.parse(bytes)
+            } else {
+                DeckParser.parse(displayName, decodeText(bytes))
+            }
+            saveParsed(deckName, parsed)
         }
 
     suspend fun importText(name: String, text: String): ImportOutcome =
         withContext(Dispatchers.IO) {
-            doImport(name.trim().ifBlank { "未命名词库" }, text, "csv")
+            saveParsed(name.trim().ifBlank { "未命名词库" }, DeckParser.parse("import.csv", text))
         }
+
+    /** 优先按 UTF-8 解码，失败时回退 GBK；兼容 UTF-16 BOM */
+    private fun decodeText(bytes: ByteArray): String {
+        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+            return String(bytes, Charsets.UTF_16LE).removePrefix("\uFEFF")
+        }
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+            return String(bytes, Charsets.UTF_16BE).removePrefix("\uFEFF")
+        }
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (e: Exception) {
+            try {
+                String(bytes, Charset.forName("GBK"))
+            } catch (e2: Exception) {
+                String(bytes, Charsets.UTF_8)
+            }
+        }
+    }
 
     suspend fun deleteDeck(id: String): List<Deck> = withContext(Dispatchers.IO) {
         val next = loadDecksInternal().filterNot { it.id == id }
@@ -42,8 +78,7 @@ class DeckRepository(private val context: Context) {
         next
     }
 
-    private fun doImport(name: String, text: String, extension: String): ImportOutcome {
-        val parsed = DeckParser.parse(extension, text)
+    private fun saveParsed(name: String, parsed: ParseResult): ImportOutcome {
         parsed.errorMessage?.let { return ImportOutcome(errorMessage = it) }
         val deck = Deck(name = name, words = parsed.words)
         val all = loadDecksInternal().toMutableList()

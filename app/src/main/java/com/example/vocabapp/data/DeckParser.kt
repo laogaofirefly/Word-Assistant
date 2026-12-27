@@ -3,18 +3,18 @@ package com.example.vocabapp.data
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 
 /**
- * 单词库解析器：支持 CSV / TXT / JSON。
+ * 单词库解析器：支持 CSV / TSV / TXT / Markdown 表格 / HTML 表格 / XML / JSON（含 JSONL）。
  *
- * CSV / TXT 每行一条，推荐使用：
- *   word,meaning,example(可选)
+ * 文本类每行一条，推荐使用 word,meaning,example(可选)，
  * 也支持 Tab、分号、竖线、中文逗号分隔，以及 "word: meaning"、"word - meaning" 形式。
  *
- * JSON 支持三种常见结构：
- *   1. [{"word":"apple","meaning":"苹果","example":"..."}]
- *   2. [["apple","苹果","例句"]]
- *   3. {"apple":"苹果"} 或 {"words":[...]}
+ * JSON 支持：[{"word":"apple","meaning":"苹果","example":"..."}]、[["apple","苹果"]]、{"apple":"苹果"}、{"words":[...]}
+ * JSONL 支持：每行一个 {"word":"...","meaning":"..."} 对象
+ * XLSX 解析见 XlsxParser。
  */
 object DeckParser {
 
@@ -28,12 +28,28 @@ object DeckParser {
     fun parse(fileName: String, content: String): ParseResult {
         val clean = content.removePrefix("\uFEFF").trim()
         if (clean.isEmpty()) return ParseResult(errorMessage = "文件内容为空")
-        return if (fileName.endsWith(".json", ignoreCase = true) || clean.startsWith("[") || clean.startsWith("{")) {
-            parseJson(clean)
-        } else {
-            parseDelimited(clean)
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        return when {
+            ext == "json" || ext == "jsonl" || ext == "ndjson" ||
+                clean.startsWith("[") || clean.startsWith("{") -> parseJson(clean)
+            ext == "html" || ext == "htm" || isHtmlTable(clean) -> parseHtml(clean)
+            ext == "xml" || clean.startsWith("<?xml") || isXmlContent(clean) -> parseXml(clean)
+            ext == "md" || ext == "markdown" || isMarkdownTable(clean) -> parseMarkdown(clean)
+            else -> parseDelimited(clean)
         }
     }
+
+    private fun isHtmlTable(text: String): Boolean =
+        text.contains("<tr", ignoreCase = true) && text.contains("<t", ignoreCase = true)
+
+    private fun isXmlContent(text: String): Boolean =
+        text.startsWith("<") && text.contains("</") && !text.contains("<tr", ignoreCase = true)
+
+    private fun isMarkdownTable(text: String): Boolean =
+        text.lineSequence().any { line ->
+            val t = line.trim()
+            t.startsWith("|") && t.endsWith("|") && Regex("""^\|[\s:|-]*-{2,}[\s:|-]*\|$""").matches(t)
+        }
 
     private fun parseJson(text: String): ParseResult {
         val skipped = mutableListOf<String>()
@@ -66,8 +82,38 @@ object DeckParser {
                 else -> ParseResult(errorMessage = "JSON 顶层必须是数组或对象")
             }
         } catch (e: Exception) {
-            ParseResult(errorMessage = "JSON 解析失败：${e.message ?: "格式错误"}")
+            parseJsonLines(text) ?: ParseResult(errorMessage = "JSON 解析失败：${e.message ?: "格式错误"}")
         }
+    }
+
+    /** 兼容 JSONL / NDJSON：每行一个 {"word":...,"meaning":...} 对象 */
+    private fun parseJsonLines(text: String): ParseResult? {
+        val lines = text.lineSequence().map { it.trim() }
+            .filter { it.startsWith("{") || it.startsWith("[") }.toList()
+        if (lines.size < 2) return null
+        val skipped = mutableListOf<String>()
+        val raw = mutableListOf<Word>()
+        lines.forEachIndexed { idx, line ->
+            val label = "第 ${idx + 1} 行"
+            try {
+                when (val item = JSONTokener(line).nextValue()) {
+                    is JSONObject -> addIfValid(
+                        raw, skipped,
+                        firstString(item, wordKeys) ?: "",
+                        firstString(item, meaningKeys) ?: "",
+                        firstString(item, exampleKeys), label
+                    )
+                    is JSONArray -> if (item.length() >= 2) {
+                        addIfValid(raw, skipped, item.optString(0), item.optString(1),
+                            item.optString(2).takeIf { it.isNotEmpty() }, label)
+                    } else skipped.add("$label：数组至少需要两项")
+                    else -> skipped.add("$label：格式不支持")
+                }
+            } catch (inner: Exception) {
+                skipped.add("$label：JSON 格式错误")
+            }
+        }
+        return if (raw.isEmpty()) null else finalize(raw, skipped)
     }
 
     private fun findWordsArray(obj: JSONObject): JSONArray? {
@@ -172,7 +218,23 @@ object DeckParser {
         return finalize(raw, skipped)
     }
 
-    private fun isHeader(line: String): Boolean {
+    internal fun looksLikeHeader(cells: List<String>): Boolean = isHeader(cells.joinToString(","))
+
+    internal fun addRow(
+        cells: List<String>,
+        raw: MutableList<Word>,
+        skipped: MutableList<String>,
+        label: String
+    ) {
+        val word = cells.getOrNull(0).orEmpty().trim()
+        val meaning = cells.getOrNull(1).orEmpty().trim()
+        val example = cells.drop(2).joinToString(" ").trim().takeIf { it.isNotEmpty() }
+        addIfValid(raw, skipped, word, meaning, example, label)
+    }
+
+    internal fun finalizeParse(raw: List<Word>, skipped: List<String>): ParseResult = finalize(raw, skipped)
+
+    internal fun isHeader(line: String): Boolean {
         val parts = splitRow(line)
         if (parts.size < 2) return false
         val first = parts[0].trim().lowercase()
@@ -219,7 +281,7 @@ object DeckParser {
         return null
     }
 
-    private fun addIfValid(
+    internal fun addIfValid(
         raw: MutableList<Word>,
         skipped: MutableList<String>,
         word: String,
@@ -244,5 +306,145 @@ object DeckParser {
             skippedLines = skipped,
             errorMessage = if (words.isEmpty()) "没有解析到有效单词，请检查文件内容与格式" else null
         )
+    }
+
+    /** Markdown 表格：| word | meaning | example | */
+    private fun parseMarkdown(text: String): ParseResult {
+        val skipped = mutableListOf<String>()
+        val raw = mutableListOf<Word>()
+        var headerSkipped = false
+        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { index, line ->
+            if (!line.startsWith("|")) {
+                skipped.add("第 ${index + 1} 行：不是表格行")
+                return@forEachIndexed
+            }
+            val cells = line.trim('|').split('|').map { it.trim() }
+            if (cells.all { it.isEmpty() || Regex("""^:?-{2,}:?$""").matches(it) }) return@forEachIndexed
+            if (!headerSkipped) {
+                headerSkipped = true
+                if (isHeader(cells.joinToString(","))) return@forEachIndexed
+            }
+            addIfValid(
+                raw, skipped,
+                cells.getOrNull(0).orEmpty(),
+                cells.getOrNull(1).orEmpty(),
+                cells.getOrNull(2)?.takeIf { it.isNotEmpty() },
+                "第 ${index + 1} 行"
+            )
+        }
+        return finalize(raw, skipped)
+    }
+
+    /** HTML 表格：<tr><td>word</td><td>meaning</td></tr> */
+    private fun parseHtml(text: String): ParseResult {
+        val skipped = mutableListOf<String>()
+        val raw = mutableListOf<Word>()
+        val rowRegex = Regex("""(?is)<tr[^>]*>(.*?)</tr>""")
+        val cellRegex = Regex("""(?is)<t[dh][^>]*>(.*?)</t[dh]>""")
+        val rows = rowRegex.findAll(text).toList()
+        rows.forEachIndexed { index, match ->
+            val cells = cellRegex.findAll(match.groupValues[1])
+                .map { unescapeHtml(it.groupValues[1].replace(Regex("""(?s)<[^>]+>"""), "").trim()) }
+                .toList()
+            if (cells.size < 2) {
+                skipped.add("第 ${index + 1} 行：单元格不足")
+                return@forEachIndexed
+            }
+            if (index == 0 && (match.groupValues[1].contains("<th", ignoreCase = true) ||
+                    isHeader(cells.joinToString(",")))) return@forEachIndexed
+            addIfValid(raw, skipped, cells[0], cells[1], cells.getOrNull(2)?.takeIf { it.isNotEmpty() }, "第 ${index + 1} 行")
+        }
+        return finalize(raw, skipped)
+    }
+
+    private fun unescapeHtml(value: String): String = value
+        .replace("&nbsp;", " ").replace("&amp;", "&")
+        .replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&quot;", "\"").replace("&#39;", "'")
+
+    /** 通用 XML：支持 <item word="..." meaning="..."/> 与 <item><word>..</word><meaning>..</meaning></item> */
+    private fun parseXml(text: String): ParseResult {
+        val skipped = mutableListOf<String>()
+        val raw = mutableListOf<Word>()
+        return try {
+            val parser = XmlPullParserFactory.newInstance().newPullParser()
+            parser.setInput(text.reader())
+            var pendingWord: String? = null
+            var pendingMeaning: String? = null
+            var pendingExample: String? = null
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    XmlPullParser.START_TAG -> {
+                        val tag = parser.name.lowercase()
+                        val attrWord = attributeValue(parser, wordKeys)
+                        val attrMeaning = attributeValue(parser, meaningKeys)
+                        if (attrWord != null && attrMeaning != null) {
+                            addIfValid(
+                                raw, skipped, attrWord, attrMeaning,
+                                attributeValue(parser, exampleKeys), "第 ${raw.size + 1} 条"
+                            )
+                        }
+                        // 扁平结构下，遇到新词条字段时先结算上一对
+                        val prevWord = pendingWord
+                        val prevMeaning = pendingMeaning
+                        if (prevWord != null && prevMeaning != null &&
+                            (tag in wordKeys || tag in meaningKeys)
+                        ) {
+                            addIfValid(raw, skipped, prevWord, prevMeaning, pendingExample, "第 ${raw.size + 1} 条")
+                            pendingWord = null
+                            pendingMeaning = null
+                            pendingExample = null
+                        }
+                        val fieldText = safeNextText(parser)
+                        when {
+                            isFieldTag(tag, wordKeys) -> pendingWord = fieldText?.trim()
+                            isFieldTag(tag, meaningKeys) -> pendingMeaning = fieldText?.trim()
+                            isFieldTag(tag, exampleKeys) -> pendingExample = fieldText?.trim()
+                        }
+                    }
+                    XmlPullParser.END_TAG -> {
+                        val w = pendingWord
+                        val m = pendingMeaning
+                        if (w != null && m != null) {
+                            addIfValid(raw, skipped, w, m, pendingExample, "第 ${raw.size + 1} 条")
+                            pendingWord = null
+                            pendingMeaning = null
+                            pendingExample = null
+                        }
+                    }
+                }
+                event = parser.next()
+            }
+            finalize(raw, skipped)
+        } catch (e: Exception) {
+            ParseResult(errorMessage = "XML 解析失败：${e.message ?: "格式错误"}")
+        }
+    }
+
+    private val xmlWordTags = setOf("word", "term", "vocab", "vocabulary", "english", "en", "单词", "英文")
+    private val xmlMeaningTags = setOf("meaning", "translation", "definition", "trans", "def", "zh", "cn", "chinese", "释义", "中文", "意思")
+    private val xmlExampleTags = setOf("example", "sentence", "例句", "示例")
+
+    private fun isFieldTag(tag: String, candidateKeys: List<String>): Boolean = when (candidateKeys) {
+        wordKeys -> tag in xmlWordTags
+        meaningKeys -> tag in xmlMeaningTags
+        else -> tag in xmlExampleTags
+    }
+
+    private fun safeNextText(parser: XmlPullParser): String? = try {
+        parser.nextText()
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun attributeValue(parser: XmlPullParser, candidateKeys: List<String>): String? {
+        for (i in 0 until parser.attributeCount) {
+            val name = parser.getAttributeName(i).lowercase()
+            if (candidateKeys.any { name == it || name.contains(it) }) {
+                return parser.getAttributeValue(i)?.trim()?.takeIf { it.isNotEmpty() }
+            }
+        }
+        return null
     }
 }

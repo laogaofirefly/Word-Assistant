@@ -37,16 +37,13 @@ import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.PushSettings
-import com.example.vocabapp.data.StudyMode
 
-/** 今日巩固设置页：推送设置与规则，待巩固单词在独立清单页展示 */
+/** 今日巩固设置页：推送设置与清单入口，待巩固单词在独立清单页展示 */
 @Composable
 fun DailyReviewScreen(
     decks: List<Deck>,
     progress: Map<String, ProgressRecord>,
     settings: PushSettings,
-    reviewMode: StudyMode,
-    onReviewModeChange: (StudyMode) -> Unit,
     onTogglePush: (Boolean) -> Unit,
     onTimeChange: (hour: Int, minute: Int) -> Unit,
     onTestNotification: () -> Unit,
@@ -151,7 +148,7 @@ fun DailyReviewScreen(
                     Text("今天没有到期的单词", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "已自测 $testedCount 个词，系统正按艾宾浩斯遗忘曲线与熟练度安排下次复习；也可前往「背单词」自测更多新词。",
+                        "已自测 $testedCount 个词，系统会自动安排下次复习。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -161,45 +158,5 @@ fun DailyReviewScreen(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("巩固时使用的板块（清单页可随时切换）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    when (reviewMode) {
-                        StudyMode.RECOGNIZE -> "当前：板块一 · 只认识即可（5 选 1）"
-                        StudyMode.SPELL -> "当前：板块二 · 既要认识也要会写（选择题 + 内置键盘拼写）"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Row {
-                    TextButton(onClick = { onReviewModeChange(StudyMode.RECOGNIZE) }) { Text("选板块一") }
-                    Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = { onReviewModeChange(StudyMode.SPELL) }) { Text("选板块二") }
-                }
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("推送规则", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "仅对已自测过的单词排期。记忆保持率 R(t)=exp(-t/S)，S 由熟练度 1~10 档决定并随每次巩固递增；" +
-                        "当 R 降至 0.75 时进入当日待巩固清单，1~3 档至少次日再复习。" +
-                        "板块一与板块二取较低档位作为排期依据，每次巩固自测后自动更新下次复习时间。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -55,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -73,12 +76,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.vocabapp.MainViewModel
+import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.notification.ReviewNotifier
+import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.VocabTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -138,6 +143,12 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             viewModel.importFile(uri)
         }
     }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) viewModel.setBackgroundImage(uri)
+    }
+    val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) viewModel.setBackgroundMusic(uri)
+    }
 
     LaunchedEffect(viewModel.decks.value) {
         selectedDeck?.let { current ->
@@ -162,7 +173,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         )
     }
 
-    VocabTheme {
+    VocabTheme(fontScale = viewModel.appSettings.value.fontScale) {
+        AppBackdrop(backgroundPath = viewModel.appSettings.value.backgroundImagePath) {
         when {
             activeQuiz != null -> key(activeQuiz) {
                 QuizScreen(
@@ -192,15 +204,18 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             )
 
             else -> Scaffold(
+                containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                         title = {
                             Text(
                                 when (currentTab) {
                                     0 -> "我的词库"
                                     1 -> "背单词"
-                                    else -> "今日巩固"
+                                    2 -> "今日巩固"
+                                    else -> "设置"
                                 }
                             )
                         },
@@ -220,7 +235,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     )
                 },
                 bottomBar = {
-                    NavigationBar {
+                    NavigationBar(containerColor = Color.Transparent) {
                         NavigationBarItem(
                             selected = currentTab == 0,
                             onClick = { currentTab = 0 },
@@ -238,6 +253,12 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                             onClick = { currentTab = 2 },
                             icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) },
                             label = { Text("今日巩固") }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == 3,
+                            onClick = { currentTab = 3 },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text("设置") }
                         )
                     }
                 }
@@ -265,12 +286,10 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         padding = padding
                     )
 
-                    else -> DailyReviewScreen(
+                    2 -> DailyReviewScreen(
                         decks = viewModel.decks.value,
                         progress = viewModel.progress.value,
                         settings = viewModel.pushSettings.value,
-                        reviewMode = reviewMode,
-                        onReviewModeChange = { reviewMode = it },
                         onTogglePush = { updatePush(it) },
                         onTimeChange = { hour, minute ->
                             viewModel.updatePushSettings(
@@ -283,8 +302,20 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         onGoToStudy = { currentTab = 1 },
                         padding = padding
                     )
+
+                    else -> SettingsScreen(
+                        settings = viewModel.appSettings.value,
+                        onFontScaleChange = viewModel::updateFontScale,
+                        onPickImage = { imagePicker.launch(arrayOf("image/*")) },
+                        onClearImage = viewModel::clearBackgroundImage,
+                        onPickMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                        onMusicEnabledChange = viewModel::setMusicEnabled,
+                        onClearMusic = viewModel::clearBackgroundMusic,
+                        padding = padding
+                    )
                 }
             }
+        }
         }
 
         if (showImportDialog) {
@@ -333,13 +364,6 @@ private fun DeckListScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Text(
-                text = "已上传 ${decks.size} 个词库 · 点击词库查看单词",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
         itemsIndexed(decks, key = { _, deck -> deck.id }) { _, deck ->
             DeckCard(deck, onDeckClick, onDeleteClick)
         }
@@ -398,7 +422,7 @@ private fun EmptyDecksState(padding: PaddingValues, onUploadClick: () -> Unit) {
         Text("还没有词库", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "上传你自己的单词库，支持 CSV / TXT / JSON 格式，导入后自动保存在本机。",
+            "支持 CSV / TSV / TXT / JSON / Markdown / HTML / XML / Excel(.xlsx)，导入后自动保存在本机。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -408,33 +432,6 @@ private fun EmptyDecksState(padding: PaddingValues, onUploadClick: () -> Unit) {
             Icon(Icons.Default.FileUpload, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("上传单词库")
-        }
-        Spacer(Modifier.height(28.dp))
-        FormatExampleCard()
-    }
-}
-
-@Composable
-private fun FormatExampleCard() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("推荐格式（CSV / TXT）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                EXAMPLE_CSV,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "也支持 JSON：[{\"word\":\"apple\",\"meaning\":\"苹果\"}] 或 {\"apple\":\"苹果\"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -457,7 +454,8 @@ private fun ImportDeckDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "支持 .csv / .txt / .json 文件，自动识别表头、按单词去重。",
+                    "支持 .csv / .tsv / .txt / .json / .jsonl / .md / .html / .xml / .xlsx，" +
+                        "自动识别 UTF-8 / GBK 编码、跳过表头并按单词去重。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -526,8 +524,10 @@ private fun DeckDetailScreen(deck: Deck, onBack: () -> Unit) {
         }
     }
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text(deck.name) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

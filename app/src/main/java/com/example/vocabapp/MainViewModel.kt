@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vocabapp.data.AppPrefsRepository
+import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DeckRepository
 import com.example.vocabapp.data.ImportOutcome
@@ -12,6 +14,7 @@ import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.ProgressRepository
 import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.SettingsRepository
+import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.notification.ReviewNotifier
 import kotlinx.coroutines.launch
 
@@ -19,10 +22,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = DeckRepository(application)
     private val progressRepository = ProgressRepository(application)
     private val settingsRepository = SettingsRepository(application)
+    private val appPrefsRepository = AppPrefsRepository(application)
 
     val decks = mutableStateOf<List<Deck>>(emptyList())
     val progress = mutableStateOf<Map<String, ProgressRecord>>(emptyMap())
     val pushSettings = mutableStateOf(PushSettings())
+    val appSettings = mutableStateOf(AppSettings())
     val message = mutableStateOf<String?>(null)
     val isBusy = mutableStateOf(false)
 
@@ -34,7 +39,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         decks.value = repository.loadDecks()
         progress.value = progressRepository.load()
         pushSettings.value = settingsRepository.load()
+        appSettings.value = appPrefsRepository.load()
         ReviewNotifier.ensureDailyAlarm(getApplication(), pushSettings.value)
+        applyMusic()
+    }
+
+    fun updateFontScale(scale: Float) = saveAppSettings(appSettings.value.copy(fontScale = scale))
+
+    fun setBackgroundImage(uri: Uri) = viewModelScope.launch {
+        val path = appPrefsRepository.saveImage(uri)
+        if (path == null) {
+            message.value = "无法读取所选图片"
+            return@launch
+        }
+        saveAppSettings(appSettings.value.copy(backgroundImagePath = path))
+        message.value = "背景图片已更新"
+    }
+
+    fun clearBackgroundImage() = viewModelScope.launch {
+        appPrefsRepository.deleteImage()
+        saveAppSettings(appSettings.value.copy(backgroundImagePath = null))
+        message.value = "已恢复默认背景"
+    }
+
+    fun setBackgroundMusic(uri: Uri) = viewModelScope.launch {
+        val path = appPrefsRepository.saveMusic(uri)
+        if (path == null) {
+            message.value = "无法读取所选音频"
+            return@launch
+        }
+        val next = appSettings.value.copy(musicPath = path, musicEnabled = true)
+        saveAppSettings(next)
+        applyMusic(next)
+        message.value = "背景音乐已设置并开启"
+    }
+
+    fun setMusicEnabled(enabled: Boolean) {
+        val next = appSettings.value.copy(musicEnabled = enabled && appSettings.value.musicPath != null)
+        saveAppSettings(next)
+        applyMusic(next)
+    }
+
+    fun clearBackgroundMusic() = viewModelScope.launch {
+        appPrefsRepository.deleteMusic()
+        val next = appSettings.value.copy(musicPath = null, musicEnabled = false)
+        saveAppSettings(next)
+        BackgroundMusicPlayer.stop()
+        message.value = "已移除背景音乐"
+    }
+
+    fun pauseMusic() = BackgroundMusicPlayer.pause()
+
+    fun resumeMusic() {
+        if (appSettings.value.musicEnabled) BackgroundMusicPlayer.resume()
+    }
+
+    private fun saveAppSettings(settings: AppSettings) = viewModelScope.launch {
+        appPrefsRepository.save(settings)
+        appSettings.value = settings
+    }
+
+    private fun applyMusic(settings: AppSettings = appSettings.value) {
+        val path = settings.musicPath
+        if (settings.musicEnabled && path != null) {
+            BackgroundMusicPlayer.play(path)
+        } else {
+            BackgroundMusicPlayer.stop()
+        }
     }
 
     fun updatePushSettings(settings: PushSettings) = viewModelScope.launch {

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.vocabapp.ui.theme.LocalAppFontScale
 
 private val ROW_1 = listOf('q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p')
 private val ROW_2 = listOf('a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l')
@@ -108,6 +109,7 @@ private fun LetterKey(
     modifier: Modifier = Modifier
 ) {
     val label = if (shiftOn) letter.uppercaseChar().toString() else letter.toString()
+    val fontSize = 20.sp * LocalAppFontScale.current
     val bg = if (shiftOn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
     val fg = if (shiftOn) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     KeyBox(
@@ -116,7 +118,7 @@ private fun LetterKey(
         contentColor = fg,
         onClick = { onKey(if (shiftOn) letter.uppercaseChar() else letter) }
     ) {
-        Text(label, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        Text(label, fontSize = fontSize, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -137,7 +139,11 @@ private fun FunctionKey(
         onClick = onClick
     ) {
         if (text != null) {
-            Text(text, fontSize = 20.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+            Text(
+                text,
+                fontSize = 20.sp * LocalAppFontScale.current,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+            )
         } else if (icon != null) {
             Icon(icon, contentDescription = "退格", modifier = Modifier.height(24.dp))
         }

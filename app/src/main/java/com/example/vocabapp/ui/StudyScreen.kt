@@ -219,26 +219,17 @@ fun StudyScreen(
             }
         }
 
-        Card(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("自测熟练度", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "开启后按答题耗时与正误记录 1~10 档；板块二额外记录拼写与综合档位",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Switch(checked = selfTestEnabled, onCheckedChange = onSelfTestChange)
-            }
+            Text(
+                "记录自测熟练度（1~10 档）",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(checked = selfTestEnabled, onCheckedChange = onSelfTestChange)
         }
 
         Button(
@@ -248,14 +239,5 @@ fun StudyScreen(
         ) {
             Text("开始自测 · ${mode.title}")
         }
-
-        Text(
-            "自测规则：\n" +
-                "· 板块一：显示英文，从 5 个释义中选出正确项（干扰项来自当前词库的其他单词），记录选择耗时与正误。\n" +
-                "· 板块二：先完成板块一的选择题，再显示中文拼写英文（忽略大小写），记录拼写耗时，并结合第一步算出综合熟练度。\n" +
-                "· 1~10 档：答对越快档位越高，答错为 1~2 档；进度自动保存在本机。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }

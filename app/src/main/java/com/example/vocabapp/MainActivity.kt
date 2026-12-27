@@ -24,4 +24,19 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onPause() {
+        super.onPause()
+        viewModel.pauseMusic()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.resumeMusic()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        viewModel.pauseMusic()
+    }
 }
