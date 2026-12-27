@@ -37,6 +37,7 @@ import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.PushSettings
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 今日巩固设置页：推送设置与清单入口，待巩固单词在独立清单页展示 */
 @Composable
@@ -66,7 +67,7 @@ fun DailyReviewScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         ) {
             Column(Modifier.padding(18.dp)) {
@@ -98,7 +99,7 @@ fun DailyReviewScreen(
         }
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -141,7 +142,7 @@ fun DailyReviewScreen(
 
         if (due.isEmpty()) {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().glassEdge(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Column(Modifier.padding(16.dp)) {

@@ -4,9 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -16,82 +19,168 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.vocabapp.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 val LocalAppFontScale = compositionLocalOf { 1.0f }
+val LocalAppDarkTheme = compositionLocalOf { false }
 
+/** Plus Jakarta Sans 可变字体，英文更现代圆润；中文字符回退系统无衬线字体 */
+@OptIn(ExperimentalTextApi::class)
+private val AppFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.plus_jakarta_sans, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.plus_jakarta_sans, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(DeviceFontFamilyName("sans-serif"), FontWeight.Normal),
+    Font(DeviceFontFamilyName("sans-serif"), FontWeight.Medium),
+    Font(DeviceFontFamilyName("sans-serif"), FontWeight.SemiBold),
+    Font(DeviceFontFamilyName("sans-serif"), FontWeight.Bold)
+)
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(30.dp)
+)
+
+/** 半透明白/蓝紫磨砂面板，让圆角卡片呈现玻璃质感 */
 private val AppColorScheme = lightColorScheme(
     primary = Color(0xFF5B6EE1),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE2E8FF),
-    onPrimaryContainer = Color(0xFF182259),
+    primaryContainer = Color(0xFF6E82FF).copy(alpha = 0.16f),
+    onPrimaryContainer = Color(0xFF1D2A66),
     secondary = Color(0xFF625B71),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE8DEF8),
-    onSecondaryContainer = Color(0xFF1D192B),
-    tertiary = Color(0xFF7D5260),
+    secondaryContainer = Color(0xFF8B7FA8).copy(alpha = 0.16f),
+    onSecondaryContainer = Color(0xFF2B2340),
+    tertiary = Color(0xFF8A5A6C),
     onTertiary = Color.White,
-    surface = Color(0xFFFDFDFF),
-    onSurface = Color(0xFF1C1B1F),
-    surfaceVariant = Color(0xFFF2F4FA),
-    onSurfaceVariant = Color(0xFF49454F),
-    outline = Color(0xFF79747E),
-    error = Color(0xFFB3261E)
+    tertiaryContainer = Color(0xFFC77D9A).copy(alpha = 0.18f),
+    onTertiaryContainer = Color(0xFF4A1F30),
+    background = Color(0xFFEEF2FF),
+    onBackground = Color(0xFF1C1B26),
+    surface = Color(0xFFFFFFFF).copy(alpha = 0.58f),
+    onSurface = Color(0xFF1C1B26),
+    surfaceVariant = Color(0xFFFFFFFF).copy(alpha = 0.66f),
+    onSurfaceVariant = Color(0xFF444659),
+    surfaceContainerLowest = Color(0xFFFFFFFF).copy(alpha = 0.84f),
+    surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = 0.68f),
+    surfaceContainer = Color(0xFFFFFFFF).copy(alpha = 0.74f),
+    surfaceContainerHigh = Color(0xFFF7F9FF).copy(alpha = 0.90f),
+    surfaceContainerHighest = Color(0xFFF4F6FF).copy(alpha = 0.96f),
+    outline = Color(0xFF7A7E99),
+    outlineVariant = Color(0xFFD3D8EC),
+    error = Color(0xFFC23B32),
+    onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6).copy(alpha = 0.90f),
+    onErrorContainer = Color(0xFF7A1A14)
 )
 
 private val AppDarkColorScheme = darkColorScheme(
     primary = Color(0xFFB4C0FF),
-    onPrimary = Color(0xFF1A2660),
-    primaryContainer = Color(0xFF33407A),
-    onPrimaryContainer = Color(0xFFE2E8FF),
+    onPrimary = Color(0xFF18225B),
+    primaryContainer = Color(0xFF8EA4FF).copy(alpha = 0.20f),
+    onPrimaryContainer = Color(0xFFE4E9FF),
     secondary = Color(0xFFCBC2DB),
     onSecondary = Color(0xFF332D41),
-    secondaryContainer = Color(0xFF3A3548),
-    onSecondaryContainer = Color(0xFFE8DEF8),
+    secondaryContainer = Color(0xFFCBBCE6).copy(alpha = 0.16f),
+    onSecondaryContainer = Color(0xFFEAE1F8),
     tertiary = Color(0xFFFFB0C0),
     onTertiary = Color(0xFF4C1228),
-    background = Color(0xFF121318),
-    onBackground = Color(0xFFE5E1E6),
-    surface = Color(0xFF15161C),
-    onSurface = Color(0xFFE5E1E6),
-    surfaceVariant = Color(0xFF2A2C36),
-    onSurfaceVariant = Color(0xFFC7C5D0),
+    tertiaryContainer = Color(0xFFFFB0C0).copy(alpha = 0.16f),
+    onTertiaryContainer = Color(0xFFFFD9E2),
+    background = Color(0xFF0E101A),
+    onBackground = Color(0xFFE8EAF5),
+    surface = Color(0xFFFFFFFF).copy(alpha = 0.08f),
+    onSurface = Color(0xFFE8EAF5),
+    surfaceVariant = Color(0xFFFFFFFF).copy(alpha = 0.09f),
+    onSurfaceVariant = Color(0xFFC9CCDC),
+    surfaceContainerLowest = Color(0xFF181B28),
+    surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = 0.07f),
+    surfaceContainer = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+    surfaceContainerHigh = Color(0xFF262A3C).copy(alpha = 0.92f),
+    surfaceContainerHighest = Color(0xFF2C3044).copy(alpha = 0.96f),
     outline = Color(0xFF90909C),
+    outlineVariant = Color(0xFF3A3E52),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6)
 )
 
-private fun TextStyle.scale(factor: Float): TextStyle = copy(
+private fun TextStyle.styled(
+    factor: Float,
+    weight: FontWeight? = null,
+    spacingSp: Float? = null
+): TextStyle = copy(
+    fontFamily = AppFontFamily,
+    fontWeight = weight ?: fontWeight,
     fontSize = fontSize * factor,
-    lineHeight = lineHeight * factor
+    lineHeight = lineHeight * factor,
+    letterSpacing = spacingSp?.sp ?: letterSpacing
 )
 
 @Composable
 fun scaledTypography(factor: Float): Typography {
     val base = Typography()
-    return base.copy(
-        displayLarge = base.displayLarge.scale(factor),
-        displayMedium = base.displayMedium.scale(factor),
-        displaySmall = base.displaySmall.scale(factor),
-        headlineLarge = base.headlineLarge.scale(factor),
-        headlineMedium = base.headlineMedium.scale(factor),
-        headlineSmall = base.headlineSmall.scale(factor),
-        titleLarge = base.titleLarge.scale(factor),
-        titleMedium = base.titleMedium.scale(factor),
-        titleSmall = base.titleSmall.scale(factor),
-        bodyLarge = base.bodyLarge.scale(factor),
-        bodyMedium = base.bodyMedium.scale(factor),
-        bodySmall = base.bodySmall.scale(factor),
-        labelLarge = base.labelLarge.scale(factor),
-        labelMedium = base.labelMedium.scale(factor),
-        labelSmall = base.labelSmall.scale(factor)
+    return Typography(
+        displayLarge = base.displayLarge.styled(factor, FontWeight.ExtraBold, -0.8f),
+        displayMedium = base.displayMedium.styled(factor, FontWeight.Bold, -0.6f),
+        displaySmall = base.displaySmall.styled(factor, FontWeight.Bold, -0.4f),
+        headlineLarge = base.headlineLarge.styled(factor, FontWeight.Bold, -0.4f),
+        headlineMedium = base.headlineMedium.styled(factor, FontWeight.Bold, -0.2f),
+        headlineSmall = base.headlineSmall.styled(factor, FontWeight.SemiBold),
+        titleLarge = base.titleLarge.styled(factor, FontWeight.SemiBold),
+        titleMedium = base.titleMedium.styled(factor, FontWeight.SemiBold),
+        titleSmall = base.titleSmall.styled(factor, FontWeight.SemiBold),
+        bodyLarge = base.bodyLarge.styled(factor),
+        bodyMedium = base.bodyMedium.styled(factor),
+        bodySmall = base.bodySmall.styled(factor),
+        labelLarge = base.labelLarge.styled(factor, FontWeight.SemiBold),
+        labelMedium = base.labelMedium.styled(factor, FontWeight.Medium),
+        labelSmall = base.labelSmall.styled(factor, FontWeight.Medium)
+    )
+}
+
+/** 玻璃边缘高光：上亮下淡的细描边，与圆角卡片配合形成毛玻璃轮廓 */
+@Composable
+fun Modifier.glassEdge(
+    shape: Shape = MaterialTheme.shapes.medium,
+    emphasized: Boolean = false
+): Modifier {
+    val dark = LocalAppDarkTheme.current
+    val topAlpha = if (dark) {
+        if (emphasized) 0.34f else 0.20f
+    } else {
+        if (emphasized) 0.98f else 0.85f
+    }
+    val bottomAlpha = if (dark) 0.04f else 0.22f
+    return border(
+        width = 1.dp,
+        brush = Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = topAlpha), Color.White.copy(alpha = bottomAlpha))
+        ),
+        shape = shape
     )
 }
 
@@ -101,18 +190,23 @@ fun VocabTheme(
     darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalAppFontScale provides fontScale) {
+    CompositionLocalProvider(
+        LocalAppFontScale provides fontScale,
+        LocalAppDarkTheme provides darkTheme
+    ) {
         MaterialTheme(
             colorScheme = if (darkTheme) AppDarkColorScheme else AppColorScheme,
             typography = scaledTypography(fontScale),
+            shapes = AppShapes,
             content = content
         )
     }
 }
 
-/** 全局背景：可选自定义图片 + 柔和遮罩，保证前景文字始终清晰 */
+/** 全局背景：柔和渐变光晕 + 可选自定义图片（Android 12+ 静态磨砂模糊），保证前景文字清晰 */
 @Composable
 fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
+    val dark = LocalAppDarkTheme.current
     val bitmap by produceState<Bitmap?>(null, backgroundPath) {
         value = if (backgroundPath == null) null else withContext(Dispatchers.IO) {
             runCatching {
@@ -123,19 +217,43 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
             }.getOrNull()
         }
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    val baseBrush = if (dark) {
+        Brush.linearGradient(listOf(Color(0xFF0D0F1B), Color(0xFF171A2C), Color(0xFF101626)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFFEDF1FF), Color(0xFFF8F2FF), Color(0xFFE7F6FF)))
+    }
+    val glowBrush = Brush.linearGradient(
+        colors = if (dark) {
+            listOf(
+                Color(0xFF6B5CE7).copy(alpha = 0.14f),
+                Color.Transparent,
+                Color(0xFF3BB6D6).copy(alpha = 0.10f)
+            )
+        } else {
+            listOf(
+                Color(0xFF7D96FF).copy(alpha = 0.20f),
+                Color.Transparent,
+                Color(0xFFF2A8D8).copy(alpha = 0.18f)
+            )
+        }
+    )
+    Box(Modifier.fillMaxSize().background(baseBrush)) {
+        Box(Modifier.fillMaxSize().background(glowBrush))
         val bmp = bitmap
         if (bmp != null) {
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(scaleX = 1.06f, scaleY = 1.06f)
+                    .blur(18.dp)
             )
             Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.76f))
+                Modifier.fillMaxSize().background(
+                    (if (dark) Color(0xFF10121C) else Color(0xFFF6F8FF)).copy(alpha = 0.52f)
+                )
             )
         }
         content()

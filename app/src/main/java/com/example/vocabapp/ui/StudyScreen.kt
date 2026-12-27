@@ -48,6 +48,7 @@ import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.progressKey
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 背单词首页：等级进度、快捷入口、词库与板块选择，底部固定开始自测 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -209,7 +210,7 @@ private fun EntryCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = container),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -240,7 +241,7 @@ private fun EntryCard(
 @Composable
 private fun PkEntryCard(onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -281,7 +282,7 @@ private fun PkEntryCard(onClick: () -> Unit) {
 @Composable
 private fun CheckEntryCard(onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -330,7 +331,7 @@ private fun ModeCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer

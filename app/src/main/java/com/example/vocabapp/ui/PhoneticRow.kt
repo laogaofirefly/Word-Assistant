@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Word
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 音标 + 发音按钮：内置词库与已匹配到内置词典的自建词库均可使用 */
 @Composable
@@ -73,12 +74,17 @@ fun LevelBadge(level: Int?, modifier: Modifier = Modifier) {
         level >= 4 -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.onErrorContainer
     }
-    Surface(modifier = modifier, color = container, shape = RoundedCornerShape(6.dp)) {
+    val badgeShape = RoundedCornerShape(12.dp)
+    Surface(
+        modifier = modifier.glassEdge(badgeShape),
+        color = container,
+        shape = badgeShape
+    ) {
         Text(
             if (level == null) "未测" else "$level 档",
             style = MaterialTheme.typography.labelSmall,
             color = content,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.LevelInfo
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 等级进度卡片：显示称号、等级、当前经验与今日通过背单词获得的经验 */
 @Composable
@@ -33,7 +34,7 @@ fun LevelCard(
     compact: Boolean = false
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Row(

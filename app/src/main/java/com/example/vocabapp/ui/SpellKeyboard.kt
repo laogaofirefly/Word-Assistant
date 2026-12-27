@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.vocabapp.ui.theme.LocalAppFontScale
+import com.example.vocabapp.ui.theme.glassEdge
 
 private val ROW_1 = listOf('q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p')
 private val ROW_2 = listOf('a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l')
@@ -45,11 +46,13 @@ fun SpellKeyboard(
     onShift: () -> Unit,
     onBackspace: () -> Unit
 ) {
+    val trayShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.74f), trayShape)
+            .glassEdge(trayShape)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         KeyRow(ROW_1, shiftOn, onKey)
@@ -158,11 +161,13 @@ private fun KeyBox(
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val keyShape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
             .height(KEY_HEIGHT)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(keyShape)
             .background(background)
+            .glassEdge(keyShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

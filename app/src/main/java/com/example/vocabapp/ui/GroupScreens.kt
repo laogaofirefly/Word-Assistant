@@ -64,6 +64,7 @@ import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
 import com.example.vocabapp.data.deckProgressKey
 import com.example.vocabapp.data.groupDeckId
+import com.example.vocabapp.ui.theme.glassEdge
 
 private fun groupStats(group: WordGroup, progress: Map<String, ProgressRecord>): Pair<Int, Double> {
     val levels = group.words.mapNotNull { w ->
@@ -118,7 +119,7 @@ fun GroupListScreen(
         ) {
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -168,7 +169,7 @@ fun GroupListScreen(
             itemsIndexed(groups, key = { _, g -> g.id }) { _, group ->
                 val (tested, avg) = groupStats(group, progress)
                 Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onOpen(group) },
+                    modifier = Modifier.fillMaxWidth().clickable { onOpen(group) }.glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Row(
@@ -301,7 +302,7 @@ fun GroupDetailScreen(
         ) {
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -402,7 +403,7 @@ fun GroupDetailScreen(
 
             itemsIndexed(visibleWords, key = { _, w -> w.word }) { idx, word ->
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Row(

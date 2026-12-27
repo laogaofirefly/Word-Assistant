@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.BuildConfig
 import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.notification.BackgroundMusicPlayer
+import com.example.vocabapp.ui.theme.glassEdge
 
 private data class FontOption(val label: String, val scale: Float)
 
@@ -372,7 +373,7 @@ private fun SettingsSection(
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {

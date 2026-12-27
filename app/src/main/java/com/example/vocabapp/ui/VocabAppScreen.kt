@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -75,6 +77,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -100,6 +103,7 @@ import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.VocabTheme
+import com.example.vocabapp.ui.theme.glassEdge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -449,37 +453,44 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     )
                 },
                 bottomBar = {
-                    NavigationBar(containerColor = Color.Transparent) {
-                        NavigationBarItem(
-                            selected = currentTab == 0,
-                            onClick = { currentTab = 0 },
-                            icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
-                            label = { Text("词库") }
-                        )
-                        NavigationBarItem(
-                            selected = currentTab == 1,
-                            onClick = { currentTab = 1 },
-                            icon = { Icon(Icons.Default.School, contentDescription = null) },
-                            label = { Text("背单词") }
-                        )
-                        NavigationBarItem(
-                            selected = currentTab == 2,
-                            onClick = { currentTab = 2 },
-                            icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) },
-                            label = { Text("今日巩固") }
-                        )
-                        NavigationBarItem(
-                            selected = currentTab == 3,
-                            onClick = { currentTab = 3 },
-                            icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                            label = { Text("统计") }
-                        )
-                        NavigationBarItem(
-                            selected = currentTab == 4,
-                            onClick = { currentTab = 4 },
-                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                            label = { Text("设置") }
-                        )
+                    val barShape = RoundedCornerShape(24.dp)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        NavigationBar(
+                            modifier = Modifier.clip(barShape).glassEdge(barShape, emphasized = true),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
+                            tonalElevation = 0.dp
+                        ) {
+                            NavigationBarItem(
+                                selected = currentTab == 0,
+                                onClick = { currentTab = 0 },
+                                icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
+                                label = { Text("词库") }
+                            )
+                            NavigationBarItem(
+                                selected = currentTab == 1,
+                                onClick = { currentTab = 1 },
+                                icon = { Icon(Icons.Default.School, contentDescription = null) },
+                                label = { Text("背单词") }
+                            )
+                            NavigationBarItem(
+                                selected = currentTab == 2,
+                                onClick = { currentTab = 2 },
+                                icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) },
+                                label = { Text("今日巩固") }
+                            )
+                            NavigationBarItem(
+                                selected = currentTab == 3,
+                                onClick = { currentTab = 3 },
+                                icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                                label = { Text("统计") }
+                            )
+                            NavigationBarItem(
+                                selected = currentTab == 4,
+                                onClick = { currentTab = 4 },
+                                icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                label = { Text("设置") }
+                            )
+                        }
                     }
                 }
             ) { padding ->
@@ -616,7 +627,7 @@ private fun DeckListScreen(
 @Composable
 private fun DeckCard(deck: Deck, onClick: (Deck) -> Unit, onDelete: (Deck) -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().glassEdge(),
         onClick = { onClick(deck) },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)

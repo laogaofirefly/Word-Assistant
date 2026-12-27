@@ -74,6 +74,7 @@ import com.example.vocabapp.pk.PkManager
 import com.example.vocabapp.pk.PkPlayer
 import com.example.vocabapp.pk.PkRoomInfo
 import com.example.vocabapp.pk.PkUiState
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 局域网联机 PK：大厅、等待、扫描、对战与结算全部在此页面内切换 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -273,7 +274,7 @@ private fun PlayerIdentityCard(manager: PkManager, levelInfo: LevelInfo) {
     var editing by remember { mutableStateOf(false) }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Row(
@@ -364,7 +365,7 @@ private fun PkSectionCard(
             }
         }
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -402,7 +403,7 @@ private fun PkHostWaiting(
             textAlign = TextAlign.Center
         )
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -468,7 +469,7 @@ private fun PkScanning(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         ) {
             Row(
@@ -499,7 +500,7 @@ private fun PkScanning(
 
         if (state.rooms.isEmpty()) {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().glassEdge(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Text(
@@ -512,7 +513,7 @@ private fun PkScanning(
         } else {
             state.rooms.forEach { room ->
                 Card(
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = !room.playing) { onJoin(room) },
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = !room.playing) { onJoin(room) }.glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Row(
@@ -566,7 +567,7 @@ private fun PkScanning(
         }
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -721,7 +722,7 @@ private fun PkPlaying(
         )
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(
@@ -766,7 +767,8 @@ private fun PkPlaying(
                     .clickable(enabled = state.myChoice == null && result == null) {
                         val elapsed = ((System.nanoTime() - questionStart) / 1_000_000L).coerceAtLeast(0L)
                         manager.submitAnswer(idx, elapsed)
-                    },
+                    }
+                    .glassEdge(),
                 colors = CardDefaults.cardColors(containerColor = container)
             ) {
                 Row(
@@ -848,7 +850,7 @@ private fun PkPlaying(
                 val myMs = state.myMs ?: 0L
 
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -884,7 +886,7 @@ private fun PkPlaying(
 @Composable
 private fun ScoreHeader(state: PkUiState.Playing) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Row(
@@ -1028,7 +1030,7 @@ private fun PkSummary(
         )
         Spacer(Modifier.height(16.dp))
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         ) {
             Row(

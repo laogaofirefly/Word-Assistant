@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 选词方式：按词库顺序 / 自己挑选 */
 enum class ReciteSelectionMode { SEQUENTIAL, MANUAL }
@@ -179,7 +180,7 @@ fun ReciteSetupScreen(
                 SectionLabel("3. 一次背诵数量")
                 Spacer(Modifier.height(8.dp))
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -223,7 +224,7 @@ fun ReciteSetupScreen(
             if (selectionMode == ReciteSelectionMode.SEQUENTIAL) {
                 item {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().glassEdge(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Column(Modifier.padding(16.dp)) {
@@ -269,7 +270,7 @@ fun ReciteSetupScreen(
             } else {
                 item {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().glassEdge(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -373,7 +374,7 @@ private fun ReciteModeCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer
@@ -422,7 +423,7 @@ private fun ManualWordRow(
     onPlayAudio: (String) -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(

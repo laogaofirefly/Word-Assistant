@@ -56,6 +56,7 @@ import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.deckProgressKey
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 一道题所属的词库与单词，支持跨词库混合巩固时精确记录进度 */
 data class QuizItem(val deckId: String, val word: Word)
@@ -370,7 +371,7 @@ private fun QuizFlow(
                 Text("第二步：根据中文释义拼写英文（忽略大小写）", style = MaterialTheme.typography.titleSmall)
 
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Text(
@@ -387,7 +388,7 @@ private fun QuizFlow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Text(
@@ -431,7 +432,7 @@ private fun QuizFlow(
                     )
                 )
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -480,7 +481,8 @@ private fun ChoiceOptionCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = state == OptionVisualState.DEFAULT, onClick = onClick),
+            .clickable(enabled = state == OptionVisualState.DEFAULT, onClick = onClick)
+            .glassEdge(),
         colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Row(

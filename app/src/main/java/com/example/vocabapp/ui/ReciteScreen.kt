@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 逐词背诵界面：按顺序展示单词内容，点击「记住了」进入下一个，完成后进入自测 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,7 +121,7 @@ fun ReciteScreen(
                 )
 
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {

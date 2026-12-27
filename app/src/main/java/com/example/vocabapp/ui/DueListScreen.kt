@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.StudyMode
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 独立的「待巩固清单」界面：只展示按艾宾浩斯排期到期的单词 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,7 +107,7 @@ fun DueListScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -175,7 +176,8 @@ private fun DueWordRow(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onTestSingle),
+            .clickable(onClick = onTestSingle)
+            .glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(

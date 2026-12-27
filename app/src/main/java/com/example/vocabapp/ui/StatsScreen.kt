@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.DeckStat
 import com.example.vocabapp.data.LearningStats
 import com.example.vocabapp.data.LevelInfo
+import com.example.vocabapp.ui.theme.glassEdge
 
 /** 学习统计页：等级、总览、近 7 天学习、熟练度分布、各词库与小组进度 */
 @Composable
@@ -72,7 +73,7 @@ fun StatsScreen(
 @Composable
 private fun OverviewCard(stats: LearningStats) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -148,7 +149,7 @@ private fun StatCell(label: String, value: String, hint: String, modifier: Modif
 private fun WeeklyCard(stats: LearningStats) {
     val maxValue = stats.recentWeek.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -214,7 +215,7 @@ private fun DistributionCard(distribution: List<Int>) {
     val total = distribution.sum()
     val maxCount = distribution.maxOrNull()?.coerceAtLeast(1) ?: 1
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -276,7 +277,7 @@ private fun DistributionCard(distribution: List<Int>) {
 @Composable
 private fun ProgressCard(deckStats: List<DeckStat>) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
