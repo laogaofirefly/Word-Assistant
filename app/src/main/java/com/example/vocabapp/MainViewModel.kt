@@ -8,12 +8,16 @@ import androidx.lifecycle.viewModelScope
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DeckRepository
 import com.example.vocabapp.data.ImportOutcome
+import com.example.vocabapp.data.ProgressRecord
+import com.example.vocabapp.data.ProgressRepository
 import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = DeckRepository(application)
+    private val progressRepository = ProgressRepository(application)
 
     val decks = mutableStateOf<List<Deck>>(emptyList())
+    val progress = mutableStateOf<Map<String, ProgressRecord>>(emptyMap())
     val message = mutableStateOf<String?>(null)
     val isBusy = mutableStateOf(false)
 
@@ -23,6 +27,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() = viewModelScope.launch {
         decks.value = repository.loadDecks()
+        progress.value = progressRepository.load()
+    }
+
+    fun saveProgress(key: String, record: ProgressRecord) = viewModelScope.launch {
+        val next = progress.value.toMutableMap()
+        next[key] = record
+        progress.value = next
+        progressRepository.save(next)
     }
 
     fun importFile(uri: Uri) = viewModelScope.launch {
@@ -43,6 +55,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteDeck(id: String) = viewModelScope.launch {
         decks.value = repository.deleteDeck(id)
+        val nextProgress = progress.value.filterNot { it.key.startsWith("$id::") }
+        progress.value = nextProgress
+        progressRepository.save(nextProgress)
         message.value = "已删除词库"
     }
 

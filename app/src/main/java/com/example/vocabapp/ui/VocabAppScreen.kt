@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.vocabapp.MainViewModel
 import com.example.vocabapp.data.Deck
+import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.ui.theme.VocabTheme
 import java.text.SimpleDateFormat
@@ -84,6 +85,12 @@ fun VocabApp(viewModel: MainViewModel) {
     var showImportDialog by remember { mutableStateOf(false) }
     var deckToDelete by remember { mutableStateOf<Deck?>(null) }
     var currentTab by remember { mutableStateOf(0) }
+    var studyDeckId by remember { mutableStateOf<String?>(null) }
+    var studyMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
+    var selfTestEnabled by remember { mutableStateOf(true) }
+    var activeQuiz by remember { mutableStateOf<QuizConfig?>(null) }
+    val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
+        ?: viewModel.decks.value.firstOrNull()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel.message.value) {
@@ -107,10 +114,20 @@ fun VocabApp(viewModel: MainViewModel) {
     }
 
     VocabTheme {
-        if (selectedDeck != null) {
-            DeckDetailScreen(deck = selectedDeck!!, onBack = { selectedDeck = null })
-        } else {
-            Scaffold(
+        when {
+            activeQuiz != null -> QuizScreen(
+                config = activeQuiz!!,
+                progress = viewModel.progress.value,
+                onSaveProgress = viewModel::saveProgress,
+                onExit = { activeQuiz = null }
+            )
+
+            selectedDeck != null -> DeckDetailScreen(
+                deck = selectedDeck!!,
+                onBack = { selectedDeck = null }
+            )
+
+            else -> Scaffold(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     TopAppBar(
@@ -156,7 +173,19 @@ fun VocabApp(viewModel: MainViewModel) {
                         onDeleteClick = { deckToDelete = it }
                     )
                 } else {
-                    StudyPlaceholder(padding)
+                    StudyScreen(
+                        decks = viewModel.decks.value,
+                        selectedDeck = studyDeck,
+                        onSelectDeck = { studyDeckId = it.id },
+                        mode = studyMode,
+                        onSelectMode = { studyMode = it },
+                        progress = viewModel.progress.value,
+                        selfTestEnabled = selfTestEnabled,
+                        onSelfTestChange = { selfTestEnabled = it },
+                        onStartQuiz = { studyDeck?.let { activeQuiz = QuizConfig(it, studyMode) } },
+                        onGoToDecks = { currentTab = 0 },
+                        padding = padding
+                    )
                 }
             }
         }
@@ -476,31 +505,6 @@ private fun WordRow(index: Int, word: Word) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun StudyPlaceholder(padding: PaddingValues) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(padding).padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            Icons.Default.School,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(64.dp)
-        )
-        Spacer(Modifier.height(16.dp))
-        Text("背单词功能待接入", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "当前骨架已完成「上传自己的单词库」。下一步可以在这里接入记忆计划、复习卡片与进度统计。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
     }
 }
 
