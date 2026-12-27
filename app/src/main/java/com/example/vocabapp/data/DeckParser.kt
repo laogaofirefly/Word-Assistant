@@ -21,7 +21,9 @@ object DeckParser {
     private val wordKeys = listOf("word", "term", "vocab", "vocabulary", "english", "单词", "英文", "英语", "词")
     private val meaningKeys = listOf("meaning", "translation", "definition", "trans", "释义", "中文", "意思", "翻译", "解释")
     private val exampleKeys = listOf("example", "sentence", "例句", "例子", "示例")
+    private val phoneticKeys = listOf("phonetic", "phonetics", "reading", "ipa", "pronunciation", "音标", "读音")
     private val headerWordKeys = setOf("word", "words", "term", "vocab", "vocabulary", "english", "单词", "英文", "英语")
+    private val headerPhoneticKeys = setOf("phonetic", "phonetics", "reading", "ipa", "pronunciation", "音标", "读音")
     private val singleSeparators = listOf("：", ":", " - ", "—", "=", "＝", " -")
     private val delimiters = charArrayOf('\t', '|', ';', '，', ',')
 
@@ -71,7 +73,8 @@ object DeckParser {
                                 is JSONObject -> addIfValid(
                                     raw, skipped, key,
                                     firstString(value, meaningKeys) ?: "",
-                                    firstString(value, exampleKeys), "词条"
+                                    firstString(value, exampleKeys), "词条",
+                                    firstString(value, phoneticKeys)
                                 )
                                 else -> skipped.add("词条 $key 的值格式不支持")
                             }
@@ -101,7 +104,8 @@ object DeckParser {
                         raw, skipped,
                         firstString(item, wordKeys) ?: "",
                         firstString(item, meaningKeys) ?: "",
-                        firstString(item, exampleKeys), label
+                        firstString(item, exampleKeys), label,
+                        firstString(item, phoneticKeys)
                     )
                     is JSONArray -> if (item.length() >= 2) {
                         addIfValid(raw, skipped, item.optString(0), item.optString(1),
@@ -138,7 +142,8 @@ object DeckParser {
                     firstString(item, wordKeys) ?: "",
                     firstString(item, meaningKeys) ?: "",
                     firstString(item, exampleKeys),
-                    label
+                    label,
+                    firstString(item, phoneticKeys)
                 )
                 is JSONArray -> {
                     if (item.length() >= 2) {
@@ -190,19 +195,37 @@ object DeckParser {
         val skipped = mutableListOf<String>()
         val raw = mutableListOf<Word>()
 
+        var headerCols: Map<String, Int>? = null
         lines.forEachIndexed { index, line ->
             if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) return@forEachIndexed
             val label = "第 ${index + 1} 行"
-            if (index == firstContentIndex && isHeader(line)) return@forEachIndexed
+            if (index == firstContentIndex && isHeader(line)) {
+                headerCols = splitRow(line).mapIndexed { i, h -> h.trim().lowercase() to i }.toMap()
+                return@forEachIndexed
+            }
 
             val parts = splitRow(line)
+            val cols = headerCols
             val word: String
             val meaning: String
             val example: String?
-            if (parts.size >= 2) {
+            val phonetic: String?
+            if (cols != null) {
+                val wi = findColumn(cols, headerWordKeys) ?: 0
+                val mi = findColumn(cols, meaningKeys) ?: 1
+                val pi = findColumn(cols, phoneticKeys)
+                val ei = findColumn(cols, exampleKeys)
+                word = parts.getOrNull(wi).orEmpty().trim()
+                meaning = parts.getOrNull(mi).orEmpty().trim()
+                phonetic = pi?.let { parts.getOrNull(it)?.trim() }
+                example = ei?.let { parts.getOrNull(it)?.trim() }
+                    ?: parts.filterIndexed { i, _ -> i != wi && i != mi && i != pi }
+                        .joinToString(" ").trim().takeIf { it.isNotEmpty() }
+            } else if (parts.size >= 2) {
                 word = parts[0].trim()
                 meaning = parts[1].trim()
                 example = parts.drop(2).joinToString(" ").trim().takeIf { it.isNotEmpty() }
+                phonetic = null
             } else {
                 val pair = splitSingleSeparator(line)
                 if (pair == null) {
@@ -212,11 +235,17 @@ object DeckParser {
                 word = pair.first
                 meaning = pair.second
                 example = null
+                phonetic = null
             }
-            addIfValid(raw, skipped, word, meaning, example, label)
+            addIfValid(raw, skipped, word, meaning, example, label, phonetic)
         }
         return finalize(raw, skipped)
     }
+
+    private fun findColumn(cols: Map<String, Int>, keys: Collection<String>): Int? =
+        cols.entries.firstOrNull { (name, _) ->
+            keys.any { key -> name == key || name.contains(key) }
+        }?.value
 
     internal fun looksLikeHeader(cells: List<String>): Boolean = isHeader(cells.joinToString(","))
 
@@ -287,13 +316,21 @@ object DeckParser {
         word: String,
         meaning: String,
         example: String?,
-        label: String
+        label: String,
+        phonetic: String? = null
     ) {
         if (word.isEmpty() || meaning.isEmpty() || word.length > 120) {
             skipped.add("$label：缺少单词或释义")
             return
         }
-        raw.add(Word(word, meaning, example?.takeIf { it.isNotEmpty() }))
+        raw.add(
+            Word(
+                word = word,
+                meaning = meaning,
+                example = example?.takeIf { it.isNotEmpty() },
+                phonetic = phonetic?.trim()?.takeIf { it.isNotEmpty() }
+            )
+        )
     }
 
     /** 按单词（忽略大小写）去重，保持原有顺序 */

@@ -16,7 +16,10 @@ import java.nio.charset.CodingErrorAction
 class DeckRepository(private val context: Context) {
     private val storeFile: File get() = File(context.filesDir, "decks.json")
 
-    suspend fun loadDecks(): List<Deck> = withContext(Dispatchers.IO) { loadDecksInternal() }
+    /** 用户词库 + 软件内置词库；内置词库只读，不写入 decks.json */
+    suspend fun loadDecks(): List<Deck> = withContext(Dispatchers.IO) {
+        loadDecksInternal() + BuiltInDictionary.loadDecks(context)
+    }
 
     suspend fun importFile(uri: Uri, fallbackName: String = "我的词库"): ImportOutcome =
         withContext(Dispatchers.IO) {
@@ -73,9 +76,12 @@ class DeckRepository(private val context: Context) {
     }
 
     suspend fun deleteDeck(id: String): List<Deck> = withContext(Dispatchers.IO) {
+        if (id.startsWith(BuiltInDictionary.BUILTIN_ID_PREFIX)) {
+            return@withContext loadDecks()
+        }
         val next = loadDecksInternal().filterNot { it.id == id }
         saveDecksInternal(next)
-        next
+        next + BuiltInDictionary.loadDecks(context)
     }
 
     private fun saveParsed(name: String, parsed: ParseResult): ImportOutcome {
@@ -101,7 +107,7 @@ class DeckRepository(private val context: Context) {
     private fun saveDecksInternal(decks: List<Deck>) {
         val root = JSONObject()
         val arr = JSONArray()
-        decks.forEach { deck ->
+        decks.filter { !it.isBuiltIn }.forEach { deck ->
             val d = JSONObject()
                 .put("id", deck.id)
                 .put("name", deck.name)
@@ -110,6 +116,9 @@ class DeckRepository(private val context: Context) {
             deck.words.forEach { w ->
                 val jo = JSONObject().put("word", w.word).put("meaning", w.meaning)
                 if (w.example != null) jo.put("example", w.example)
+                if (w.phonetic != null) jo.put("phonetic", w.phonetic)
+                if (w.fullMeaning != null) jo.put("fullMeaning", w.fullMeaning)
+                if (w.hasAudio) jo.put("hasAudio", true)
                 words.put(jo)
             }
             d.put("words", words)
@@ -130,7 +139,9 @@ class DeckRepository(private val context: Context) {
             val word = w.optString("word").ifBlank { return@mapNotNull null }
             val meaning = w.optString("meaning")
             val example = w.optString("example").takeIf { it.isNotEmpty() }
-            Word(word, meaning, example)
+            val phonetic = w.optString("phonetic").takeIf { it.isNotEmpty() }
+            val fullMeaning = w.optString("fullMeaning").takeIf { it.isNotEmpty() }
+            Word(word, meaning, example, phonetic, fullMeaning, w.optBoolean("hasAudio", false))
         }
         return Deck(
             id = obj.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },

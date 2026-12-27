@@ -50,6 +50,7 @@ fun DueListScreen(
     reviewMode: StudyMode,
     onReviewModeChange: (StudyMode) -> Unit,
     onStartReview: (List<DueWord>) -> Unit,
+    onPlayAudio: (String) -> Unit,
     onBack: () -> Unit,
     onGoToStudy: () -> Unit
 ) {
@@ -152,7 +153,8 @@ fun DueListScreen(
                     DueWordRow(
                         item = item,
                         index = idx + 1,
-                        onTestSingle = { onStartReview(listOf(item)) }
+                        onTestSingle = { onStartReview(listOf(item)) },
+                        onPlayAudio = onPlayAudio
                     )
                 }
                 item {
@@ -164,7 +166,12 @@ fun DueListScreen(
 }
 
 @Composable
-private fun DueWordRow(item: DueWord, index: Int, onTestSingle: () -> Unit) {
+private fun DueWordRow(
+    item: DueWord,
+    index: Int,
+    onTestSingle: () -> Unit,
+    onPlayAudio: (String) -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -176,11 +183,15 @@ private fun DueWordRow(item: DueWord, index: Int, onTestSingle: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "$index. ${item.word.word}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "$index. ${item.word.word}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    PhoneticRow(item.word, onPlayAudio)
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(item.word.meaning, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(2.dp))

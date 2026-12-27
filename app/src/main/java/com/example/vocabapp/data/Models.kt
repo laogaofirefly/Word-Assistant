@@ -4,15 +4,20 @@ package com.example.vocabapp.data
 data class Word(
     val word: String,
     val meaning: String,
-    val example: String? = null
+    val example: String? = null,
+    val phonetic: String? = null,
+    val fullMeaning: String? = null,
+    val hasAudio: Boolean = false
 )
 
-/** 一份用户上传的词库 */
+/** 一份词库（包含用户上传与软件内置） */
 data class Deck(
     val id: String = java.util.UUID.randomUUID().toString(),
     val name: String,
     val createdAt: Long = System.currentTimeMillis(),
-    val words: List<Word>
+    val words: List<Word>,
+    val isBuiltIn: Boolean = false,
+    val subtitle: String? = null
 )
 
 /** 解析结果 */

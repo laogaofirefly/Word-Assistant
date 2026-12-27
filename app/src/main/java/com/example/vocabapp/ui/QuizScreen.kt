@@ -93,6 +93,7 @@ fun QuizScreen(
     config: QuizConfig,
     progress: Map<String, ProgressRecord>,
     onSaveProgress: (key: String, record: ProgressRecord) -> Unit,
+    onPlayAudio: (String) -> Unit,
     onExit: () -> Unit
 ) {
     var restartKey by remember { mutableIntStateOf(0) }
@@ -101,6 +102,7 @@ fun QuizScreen(
             config = config,
             progress = progress,
             onSaveProgress = onSaveProgress,
+            onPlayAudio = onPlayAudio,
             onExit = onExit,
             onRestart = { restartKey++ }
         )
@@ -113,6 +115,7 @@ private fun QuizFlow(
     config: QuizConfig,
     progress: Map<String, ProgressRecord>,
     onSaveProgress: (key: String, record: ProgressRecord) -> Unit,
+    onPlayAudio: (String) -> Unit,
     onExit: () -> Unit,
     onRestart: () -> Unit
 ) {
@@ -273,6 +276,11 @@ private fun QuizFlow(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     textAlign = TextAlign.Center
                 )
+                PhoneticRow(
+                    word = word,
+                    onPlayAudio = onPlayAudio,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 options.forEachIndexed { optIndex, option ->
                     ChoiceOptionCard(
                         text = option.text,
@@ -305,6 +313,15 @@ private fun QuizFlow(
             } else if (config.mode == StudyMode.RECOGNIZE) {
                 // 板块一结果：正误高亮 + 耗时与档位
                 FeedbackHeader(choice.correct, if (choice.correct) "选择正确" else "选择错误")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        word.word,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    PhoneticRow(word, onPlayAudio)
+                }
                 options.forEachIndexed { optIndex, option ->
                     val state = when {
                         option.isCorrect -> OptionVisualState.CORRECT
@@ -386,9 +403,17 @@ private fun QuizFlow(
             } else {
                 // 板块二综合结果
                 FeedbackHeader(spell.correct, if (spell.correct) "拼写正确" else "拼写有误")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "英文：${word.word}  ·  释义：${word.meaning}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PhoneticRow(word, onPlayAudio)
+                }
                 ResultMetrics(
                     lines = listOf(
-                        "英文：${word.word}  ·  释义：${word.meaning}",
                         "第一步识别 ${"%.1f".format(choice.elapsedMs / 1000.0)} 秒 · ${choice.level} / 10" +
                             if (choice.correct) " · 正确" else " · 错误",
                         "第二步拼写 ${"%.1f".format(spell.elapsedMs / 1000.0)} 秒 · ${spell.level} / 10" +

@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.vocabapp.data.AppPrefsRepository
 import com.example.vocabapp.data.AppSettings
+import com.example.vocabapp.data.BuiltInDictionary
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DeckRepository
 import com.example.vocabapp.data.ImportOutcome
@@ -36,7 +37,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() = viewModelScope.launch {
-        decks.value = repository.loadDecks()
+        reloadDecks()
         progress.value = progressRepository.load()
         pushSettings.value = settingsRepository.load()
         appSettings.value = appPrefsRepository.load()
@@ -129,7 +130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun importFile(uri: Uri) = viewModelScope.launch {
         isBusy.value = true
         val outcome = repository.importFile(uri)
-        if (outcome.deck != null) decks.value = repository.loadDecks()
+        if (outcome.deck != null) reloadDecks()
         isBusy.value = false
         notifyOutcome(outcome)
     }
@@ -137,9 +138,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun importText(name: String, text: String) = viewModelScope.launch {
         isBusy.value = true
         val outcome = repository.importText(name, text)
-        if (outcome.deck != null) decks.value = repository.loadDecks()
+        if (outcome.deck != null) reloadDecks()
         isBusy.value = false
         notifyOutcome(outcome)
+    }
+
+    private suspend fun reloadDecks() {
+        val loaded = repository.loadDecks()
+        decks.value = BuiltInDictionary.enrich(getApplication(), loaded)
     }
 
     fun deleteDeck(id: String) = viewModelScope.launch {

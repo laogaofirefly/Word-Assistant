@@ -58,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -83,6 +84,7 @@ import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.notification.ReviewNotifier
+import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.VocabTheme
 import java.text.SimpleDateFormat
@@ -115,6 +117,11 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
         ?: viewModel.decks.value.firstOrNull()
     val context = LocalContext.current
+    DisposableEffect(Unit) { onDispose { WordAudioPlayer.stop() } }
+    fun playWordAudio(word: String) {
+        viewModel.pauseMusic()
+        WordAudioPlayer.play(context, word, onFinished = { viewModel.resumeMusic() })
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* 无论是否授权都按用户选择保存开关 */ }
@@ -181,6 +188,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     config = activeQuiz!!,
                     progress = viewModel.progress.value,
                     onSaveProgress = viewModel::saveProgress,
+                    onPlayAudio = ::playWordAudio,
                     onExit = { activeQuiz = null }
                 )
             }
@@ -191,6 +199,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 reviewMode = reviewMode,
                 onReviewModeChange = { reviewMode = it },
                 onStartReview = { startReview(it) },
+                onPlayAudio = ::playWordAudio,
                 onBack = { showDueList = false },
                 onGoToStudy = {
                     showDueList = false
@@ -200,6 +209,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
 
             selectedDeck != null -> DeckDetailScreen(
                 deck = selectedDeck!!,
+                onPlayAudio = ::playWordAudio,
                 onBack = { selectedDeck = null }
             )
 
@@ -390,16 +400,32 @@ private fun DeckCard(deck: Deck, onClick: (Deck) -> Unit, onDelete: (Deck) -> Un
             )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(deck.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(deck.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (deck.isBuiltIn) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "内置",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "${deck.words.size} 个单词 · ${formatTime(deck.createdAt)}",
+                    buildString {
+                        append("${deck.words.size} 个单词")
+                        if (deck.subtitle != null) append(" · ${deck.subtitle}")
+                        else append(" · ${formatTime(deck.createdAt)}")
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = { onDelete(deck) }) {
-                Icon(Icons.Default.Delete, contentDescription = "删除词库")
+            if (!deck.isBuiltIn) {
+                IconButton(onClick = { onDelete(deck) }) {
+                    Icon(Icons.Default.Delete, contentDescription = "删除词库")
+                }
             }
         }
     }
@@ -514,7 +540,11 @@ private fun ImportDeckDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeckDetailScreen(deck: Deck, onBack: () -> Unit) {
+private fun DeckDetailScreen(
+    deck: Deck,
+    onPlayAudio: (String) -> Unit,
+    onBack: () -> Unit
+) {
     var query by remember { mutableStateOf("") }
     val filtered = remember(deck, query) {
         if (query.isBlank()) {
@@ -564,7 +594,7 @@ private fun DeckDetailScreen(deck: Deck, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsIndexed(filtered) { index, word ->
-                    WordRow(index + 1, word)
+                    WordRow(index + 1, word, onPlayAudio)
                 }
             }
         }
@@ -572,7 +602,7 @@ private fun DeckDetailScreen(deck: Deck, onBack: () -> Unit) {
 }
 
 @Composable
-private fun WordRow(index: Int, word: Word) {
+private fun WordRow(index: Int, word: Word, onPlayAudio: (String) -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -589,9 +619,17 @@ private fun WordRow(index: Int, word: Word) {
                 modifier = Modifier.width(34.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(word.word, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        word.word,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    PhoneticRow(word, onPlayAudio)
+                }
                 Spacer(Modifier.height(2.dp))
-                Text(word.meaning, style = MaterialTheme.typography.bodyMedium)
+                Text(word.fullMeaning ?: word.meaning, style = MaterialTheme.typography.bodyMedium)
                 if (word.example != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
