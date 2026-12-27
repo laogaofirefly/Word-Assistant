@@ -21,6 +21,7 @@ import com.example.vocabapp.data.ProgressRepository
 import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.SettingsRepository
 import com.example.vocabapp.data.StudyLogRepository
+import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
 import com.example.vocabapp.data.deckProgressKey
@@ -29,6 +30,7 @@ import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.pk.PkManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -78,15 +80,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refresh()
     }
 
+    /** 启动并行加载：小配置文件优先就绪，词典重建与闹钟/音乐放后台，避免首帧卡顿 */
     fun refresh() = viewModelScope.launch {
-        reloadDecks()
-        reloadGroups()
-        progress.value = progressRepository.load()
-        studyLog.value = studyLogRepository.load()
-        checkHistory.value = checkHistoryRepository.load()
-        pushSettings.value = settingsRepository.load()
-        appSettings.value = appPrefsRepository.load()
-        ReviewNotifier.ensureDailyAlarm(getApplication(), pushSettings.value)
+        val decksJob = async { reloadDecks() }
+        val groupsJob = async { reloadGroups() }
+        val progressJob = async(Dispatchers.IO) { progressRepository.load() }
+        val studyLogJob = async(Dispatchers.IO) { studyLogRepository.load() }
+        val checkHistoryJob = async(Dispatchers.IO) { checkHistoryRepository.load() }
+        val pushJob = async(Dispatchers.IO) { settingsRepository.load() }
+        val appPrefsJob = async(Dispatchers.IO) { appPrefsRepository.load() }
+
+        appSettings.value = appPrefsJob.await()
+        progress.value = progressJob.await()
+        studyLog.value = studyLogJob.await()
+        pushSettings.value = pushJob.await()
+        checkHistory.value = checkHistoryJob.await()
+        decksJob.await()
+        groupsJob.await()
+
+        launch(Dispatchers.IO) {
+            ReviewNotifier.ensureDailyAlarm(getApplication(), pushSettings.value)
+        }
         applyMusic()
     }
 
@@ -177,6 +191,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoPlayWordAudio(enabled: Boolean) {
         saveAppSettings(appSettings.value.copy(autoPlayWordAudio = enabled))
+    }
+
+    fun setDefaultReciteCount(count: Int) {
+        saveAppSettings(appSettings.value.copy(defaultReciteCount = count.coerceIn(0, 999_999)))
+    }
+
+    fun setDefaultQuizMode(mode: StudyMode) {
+        saveAppSettings(appSettings.value.copy(defaultQuizMode = mode.name))
     }
 
     fun clearBackgroundMusic() = viewModelScope.launch {

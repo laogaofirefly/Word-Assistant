@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.vocabapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 19
-        versionName = "0.12.1"
+        versionCode = 20
+        versionName = "0.13.0"
     }
 
     // 固定 debug 签名密钥，保证本地与 GitHub Actions 每次编译出的 APK 签名一致，可直接覆盖安装
@@ -72,6 +72,7 @@ dependencies {
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")

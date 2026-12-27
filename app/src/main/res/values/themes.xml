@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.VocabApp" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#FF6750A4</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#FFEDF1FF</item>
+        <item name="android:statusBarColor">#FFEDF1FF</item>
+        <item name="android:navigationBarColor">#FFEDF1FF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowContentOverlay">@null</item>
     </style>
 </resources>

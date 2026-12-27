@@ -10,6 +10,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +61,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -104,6 +111,11 @@ import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.VocabTheme
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.navBarContainerColor
+import com.example.vocabapp.ui.theme.navBarItemColors
+import com.example.vocabapp.ui.theme.pressClickable
+import com.example.vocabapp.ui.theme.screenTransition
+import com.example.vocabapp.ui.theme.tabTransition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -287,9 +299,30 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         "light" -> false
         else -> isSystemInDarkTheme()
     }
+    LaunchedEffect(viewModel.appSettings.value.defaultQuizMode) {
+        runCatching { studyMode = StudyMode.valueOf(viewModel.appSettings.value.defaultQuizMode) }
+    }
+    LaunchedEffect(darkTheme) {
+        val window = (context as? Activity)?.window
+        if (window != null) {
+            window.statusBarColor = android.graphics.Color.parseColor(if (darkTheme) "#0E101A" else "#EDF1FF")
+            window.navigationBarColor = android.graphics.Color.parseColor(if (darkTheme) "#0E101A" else "#EDF1FF")
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                .isAppearanceLightStatusBars = !darkTheme
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    .isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
     VocabTheme(fontScale = viewModel.appSettings.value.fontScale, darkTheme = darkTheme) {
         AppBackdrop(backgroundPath = viewModel.appSettings.value.backgroundImagePath) {
-        when (val currentRoute = route) {
+        AnimatedContent(
+            targetState = route,
+            transitionSpec = { screenTransition() },
+            label = "routeTransition"
+        ) { currentRoute ->
+        when (currentRoute) {
             is AppRoute.Quiz -> key(currentRoute.config) {
                 QuizScreen(
                     config = currentRoute.config,
@@ -328,6 +361,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 decks = viewModel.decks.value,
                 initialDeck = studyDeck,
                 initialMode = studyMode,
+                defaultCount = viewModel.appSettings.value.defaultReciteCount,
                 onPlayAudio = ::playWordAudio,
                 onStart = { navigateTo(AppRoute.Recite(it)) },
                 onBack = ::goBack
@@ -457,44 +491,55 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                         NavigationBar(
                             modifier = Modifier.clip(barShape).glassEdge(barShape, emphasized = true),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
+                            containerColor = navBarContainerColor(),
+                            contentColor = if (darkTheme) Color(0xFFDCE3FF) else MaterialTheme.colorScheme.onSurface,
                             tonalElevation = 0.dp
                         ) {
                             NavigationBarItem(
                                 selected = currentTab == 0,
                                 onClick = { currentTab = 0 },
                                 icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
-                                label = { Text("词库") }
+                                label = { Text("词库") },
+                                colors = navBarItemColors()
                             )
                             NavigationBarItem(
                                 selected = currentTab == 1,
                                 onClick = { currentTab = 1 },
                                 icon = { Icon(Icons.Default.School, contentDescription = null) },
-                                label = { Text("背单词") }
+                                label = { Text("背单词") },
+                                colors = navBarItemColors()
                             )
                             NavigationBarItem(
                                 selected = currentTab == 2,
                                 onClick = { currentTab = 2 },
                                 icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) },
-                                label = { Text("今日巩固") }
+                                label = { Text("今日巩固") },
+                                colors = navBarItemColors()
                             )
                             NavigationBarItem(
                                 selected = currentTab == 3,
                                 onClick = { currentTab = 3 },
                                 icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                                label = { Text("统计") }
+                                label = { Text("统计") },
+                                colors = navBarItemColors()
                             )
                             NavigationBarItem(
                                 selected = currentTab == 4,
                                 onClick = { currentTab = 4 },
                                 icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                label = { Text("设置") }
+                                label = { Text("设置") },
+                                colors = navBarItemColors()
                             )
                         }
                     }
                 }
             ) { padding ->
-                when (currentTab) {
+                AnimatedContent(
+                    targetState = currentTab,
+                    transitionSpec = { tabTransition() },
+                    label = "tabTransition"
+                ) { tab ->
+                when (tab) {
                     0 -> DeckListScreen(
                         decks = viewModel.decks.value,
                         padding = padding,
@@ -565,7 +610,34 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         onMusicPlayModeChange = viewModel::setMusicPlayMode,
                         onClearAllMusic = viewModel::clearBackgroundMusic,
                         onAutoPlayAudioChange = viewModel::setAutoPlayWordAudio,
+                        defaultReciteCount = viewModel.appSettings.value.defaultReciteCount,
+                        defaultQuizMode = runCatching {
+                            StudyMode.valueOf(viewModel.appSettings.value.defaultQuizMode)
+                        }.getOrDefault(StudyMode.RECOGNIZE),
+                        onDefaultReciteCountChange = viewModel::setDefaultReciteCount,
+                        onDefaultQuizModeChange = viewModel::setDefaultQuizMode,
                         padding = padding
+                    )
+                }
+                }
+            }
+        }
+        }
+        AnimatedVisibility(
+            visible = viewModel.decks.value.isEmpty(),
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(280))
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator()
+                    Text(
+                        "正在准备词库…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -627,8 +699,7 @@ private fun DeckListScreen(
 @Composable
 private fun DeckCard(deck: Deck, onClick: (Deck) -> Unit, onDelete: (Deck) -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().glassEdge(),
-        onClick = { onClick(deck) },
+        modifier = Modifier.fillMaxWidth().pressClickable { onClick(deck) }.glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {

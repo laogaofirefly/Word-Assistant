@@ -7,7 +7,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.ui.VocabApp
 
 class MainActivity : ComponentActivity() {
@@ -15,9 +14,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val openTab = intent.getStringExtra(ReviewNotifier.EXTRA_OPEN_TAB)
-        intent.removeExtra(ReviewNotifier.EXTRA_OPEN_TAB)
-        ReviewNotifier.ensureDailyAlarm(this)
+        val openTab = intent.getStringExtra(com.example.vocabapp.notification.ReviewNotifier.EXTRA_OPEN_TAB)
+        intent.removeExtra(com.example.vocabapp.notification.ReviewNotifier.EXTRA_OPEN_TAB)
         setContent {
             Surface(modifier = Modifier.fillMaxSize()) {
                 VocabApp(viewModel = viewModel, initialTab = openTab)

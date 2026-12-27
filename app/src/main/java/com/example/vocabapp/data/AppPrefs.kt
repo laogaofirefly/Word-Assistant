@@ -31,7 +31,11 @@ data class AppSettings(
     /** 主题模式：system 跟随系统 / light 浅色 / dark 深色 */
     val themeMode: String = "system",
     /** 进入新题 / 背诵下一个单词时是否自动播放发音 */
-    val autoPlayWordAudio: Boolean = false
+    val autoPlayWordAudio: Boolean = false,
+    /** 背诵默认词数：0 表示「不限制 / 按词库剩余全部」，>0 为默认数量 */
+    val defaultReciteCount: Int = 10,
+    /** 背诵后默认进入的自测板块：RECOGNIZE / SPELL */
+    val defaultQuizMode: String = "RECOGNIZE"
 )
 
 class AppPrefsRepository(private val context: Context) {
@@ -57,7 +61,10 @@ class AppPrefsRepository(private val context: Context) {
                 musicEnabled = obj.optBoolean("musicEnabled", false) && validTracks.isNotEmpty(),
                 themeMode = obj.optString("themeMode", "system")
                     .takeIf { it in setOf("system", "light", "dark") } ?: "system",
-                autoPlayWordAudio = obj.optBoolean("autoPlayWordAudio", false)
+                autoPlayWordAudio = obj.optBoolean("autoPlayWordAudio", false),
+                defaultReciteCount = obj.optInt("defaultReciteCount", 10).coerceIn(0, 999_999),
+                defaultQuizMode = obj.optString("defaultQuizMode", "RECOGNIZE")
+                    .takeIf { it in setOf("RECOGNIZE", "SPELL") } ?: "RECOGNIZE"
             )
         } catch (e: Exception) {
             AppSettings()
@@ -83,6 +90,8 @@ class AppPrefsRepository(private val context: Context) {
             .put("musicEnabled", settings.musicEnabled)
             .put("themeMode", settings.themeMode)
             .put("autoPlayWordAudio", settings.autoPlayWordAudio)
+            .put("defaultReciteCount", settings.defaultReciteCount)
+            .put("defaultQuizMode", settings.defaultQuizMode)
         val tmp = File(storeFile.parentFile, "app_prefs.json.tmp")
         tmp.writeText(obj.toString(), Charsets.UTF_8)
         if (storeFile.exists()) storeFile.delete()

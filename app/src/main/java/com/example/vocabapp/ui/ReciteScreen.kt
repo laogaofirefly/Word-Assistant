@@ -1,5 +1,8 @@
 package com.example.vocabapp.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.vocabapp.ui.theme.cardTransition
 import com.example.vocabapp.ui.theme.glassEdge
 
 /** 逐词背诵界面：按顺序展示单词内容，点击「记住了」进入下一个，完成后进入自测 */
@@ -53,6 +57,11 @@ fun ReciteScreen(
     val words = config.words
     var index by remember { mutableIntStateOf(0) }
     val current = words.getOrNull(index)
+    val animatedProgress by animateFloatAsState(
+        targetValue = if (words.isEmpty()) 0f else (index + 1).toFloat() / words.size,
+        animationSpec = tween(260),
+        label = "reciteProgress"
+    )
 
     // 开启「自动播放单词发音」后，切换到新单词时自动朗读
     LaunchedEffect(index, autoPlayAudio) {
@@ -116,51 +125,58 @@ fun ReciteScreen(
                     )
                 }
                 LinearProgressIndicator(
-                    progress = { (index + 1).toFloat() / words.size },
+                    progress = { animatedProgress },
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                AnimatedContent(
+                    targetState = index,
+                    transitionSpec = { cardTransition() },
+                    label = "reciteWordTransition"
+                ) { wordIndex ->
+                    val word = words[wordIndex]
+                    Card(
+                        modifier = Modifier.fillMaxWidth().glassEdge(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
-                        Text(
-                            "第 ${index + 1} 个",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            current.word,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            PhoneticRow(current, onPlayAudio)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        HorizontalDivider()
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            current.fullMeaning ?: current.meaning,
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center
-                        )
-                        if (current.example != null) {
-                            Spacer(Modifier.height(4.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text(
-                                current.example,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                "第 ${wordIndex + 1} 个",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                word.word,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                PhoneticRow(word, onPlayAudio)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            HorizontalDivider()
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                word.fullMeaning ?: word.meaning,
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center
+                            )
+                            if (word.example != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    word.example,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }

@@ -29,7 +29,17 @@ object ReviewNotifier {
     private const val REQUEST_CODE = 1001
 
     fun ensureDailyAlarm(context: Context, settings: PushSettings? = null) {
-        val config = settings ?: runBlocking { SettingsRepository(context).load() }
+        if (settings == null) {
+            // 开机广播等场景不阻塞调用线程读取磁盘配置
+            Thread {
+                runCatching {
+                    val config = runBlocking { SettingsRepository(context).load() }
+                    ensureDailyAlarm(context, config)
+                }
+            }.start()
+            return
+        }
+        val config = settings
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = alarmPendingIntent(context)
         alarmManager.cancel(pi)

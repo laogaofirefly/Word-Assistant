@@ -1,6 +1,5 @@
 package com.example.vocabapp.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -56,6 +55,7 @@ import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pressClickable
 
 /** 选词方式：按词库顺序 / 自己挑选 */
 enum class ReciteSelectionMode { SEQUENTIAL, MANUAL }
@@ -74,6 +74,7 @@ fun ReciteSetupScreen(
     decks: List<Deck>,
     initialDeck: Deck?,
     initialMode: StudyMode,
+    defaultCount: Int = 10,
     onPlayAudio: (String) -> Unit,
     onStart: (ReciteConfig) -> Unit,
     onBack: () -> Unit
@@ -82,25 +83,33 @@ fun ReciteSetupScreen(
     val deck = decks.firstOrNull { it.id == deckId } ?: decks.firstOrNull()
     var selectionMode by remember { mutableStateOf(ReciteSelectionMode.SEQUENTIAL) }
     var quizMode by remember { mutableStateOf(initialMode) }
-    var countText by remember { mutableStateOf("10") }
+    var countText by remember(defaultCount) {
+        mutableStateOf(if (defaultCount > 0) defaultCount.toString() else "")
+    }
     var startText by remember { mutableStateOf("1") }
     var query by remember { mutableStateOf("") }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val total = deck?.words?.size ?: 0
-    val maxCount = total.coerceAtLeast(1)
-    val count = countText.toIntOrNull()?.coerceIn(1, maxCount) ?: 10.coerceAtMost(maxCount)
-    val maxStart = (total - count + 1).coerceAtLeast(1)
+    /** 0 或空 = 不限制，取起始位置之后的全部单词；>0 = 自由指定词数，无上限 */
+    val requestedCount = countText.toIntOrNull()?.coerceIn(0, 999_999) ?: 0
+    val maxStart = total.coerceAtLeast(1)
     val safeStart = (startText.toIntOrNull() ?: 1).coerceIn(1, maxStart)
+    val startIndex = safeStart - 1
+    val endIndex = if (requestedCount <= 0) total else minOf(total, startIndex + requestedCount)
 
-    val sequentialWords = if (deck != null && total > 0) {
-        deck.words.subList(safeStart - 1, safeStart - 1 + count.coerceAtMost(total))
+    val sequentialWords = if (deck != null && endIndex > startIndex) {
+        deck.words.subList(startIndex, endIndex)
     } else emptyList()
 
-    val manualSelectedWords = deck?.words
+    val manualSelected = deck?.words
         ?.filter { it.word.lowercase() in selectedKeys }
-        ?.take(count)
         ?: emptyList()
+    val manualSelectedWords = if (requestedCount <= 0) {
+        manualSelected
+    } else {
+        manualSelected.take(requestedCount)
+    }
 
     val plannedWords = if (selectionMode == ReciteSelectionMode.SEQUENTIAL) {
         sequentialWords
@@ -190,32 +199,52 @@ fun ReciteSetupScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             TextButton(
-                                onClick = { countText = (count - 1).coerceAtLeast(1).toString() },
-                                enabled = count > 1
+                                onClick = {
+                                    countText = if (requestedCount <= 0) {
+                                        maxOf(1, total - 1).toString()
+                                    } else {
+                                        (requestedCount - 1).coerceAtLeast(1).toString()
+                                    }
+                                },
+                                enabled = total > 1
                             ) { Text("－") }
                             OutlinedTextField(
                                 value = countText,
                                 onValueChange = { input ->
-                                    countText = input.filter { it.isDigit() }.take(4)
+                                    countText = input.filter { it.isDigit() }.take(6)
                                 },
                                 label = { Text("本次背诵词数") },
-                                supportingText = { Text("最多 $total 词") },
+                                supportingText = {
+                                    Text(
+                                        if (requestedCount <= 0) {
+                                            "不限制 · 从起始位置背完本词库剩余 $total 词"
+                                        } else {
+                                            "自由填写不设上限；当前词库共 $total 词，超出则背完剩余全部"
+                                        }
+                                    )
+                                },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(
-                                onClick = { countText = (count + 1).coerceAtMost(maxCount).toString() },
-                                enabled = count < maxCount
+                                onClick = {
+                                    countText = if (requestedCount <= 0) "1" else (requestedCount + 1).toString()
+                                }
                             ) { Text("＋") }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(5, 10, 20, 30, 50).filter { it <= maxCount }.forEach { preset ->
+                            listOf(5, 10, 20, 30, 50, 100).forEach { preset ->
                                 FilterChip(
-                                    selected = count == preset,
+                                    selected = requestedCount == preset,
                                     onClick = { countText = preset.toString() },
                                     label = { Text("$preset 词") }
                                 )
                             }
+                            FilterChip(
+                                selected = requestedCount <= 0,
+                                onClick = { countText = "" },
+                                label = { Text("不限制") }
+                            )
                         }
                     }
                 }
@@ -256,11 +285,16 @@ fun ReciteSetupScreen(
                             HorizontalDivider()
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                "将背诵第 $safeStart ~ ${safeStart + sequentialWords.size - 1} 个，共 ${sequentialWords.size} 词" +
+                                buildString {
+                                    append("将背诵第 $safeStart ~ ${safeStart + sequentialWords.size - 1} 个，共 ${sequentialWords.size} 词")
+                                    if (requestedCount >= total - startIndex && total > 0) {
+                                        append("（已背完本词库剩余全部）")
+                                    }
                                     if (sequentialWords.isNotEmpty()) {
-                                        "\n${sequentialWords.take(4).joinToString("、") { it.word }}" +
-                                            if (sequentialWords.size > 4) " 等" else ""
-                                    } else "",
+                                        append("\n${sequentialWords.take(4).joinToString("、") { it.word }}")
+                                        if (sequentialWords.size > 4) append(" 等")
+                                    }
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -301,11 +335,11 @@ fun ReciteSetupScreen(
                                 TextButton(
                                     onClick = {
                                         selectedKeys = deck?.words
-                                            ?.take(count)
+                                            ?.let { if (requestedCount <= 0) it else it.take(requestedCount) }
                                             ?.map { it.word.lowercase() }
                                             ?.toSet() ?: emptySet()
                                     }
-                                ) { Text("选中前 ${count} 个") }
+                                ) { Text(if (requestedCount <= 0) "选中全部" else "选中前 $requestedCount 个") }
                                 TextButton(
                                     onClick = { selectedKeys = candidates.map { it.word.lowercase() }.toSet() }
                                 ) { Text("全选当前列表") }
@@ -374,7 +408,7 @@ private fun ReciteModeCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).glassEdge(),
+        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer
@@ -423,7 +457,7 @@ private fun ManualWordRow(
     onPlayAudio: (String) -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).glassEdge(),
+        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onToggle).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(

@@ -1,7 +1,9 @@
 package com.example.vocabapp.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +59,7 @@ import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.deckProgressKey
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pressClickable
 
 /** 一道题所属的词库与单词，支持跨词库混合巩固时精确记录进度 */
 data class QuizItem(val deckId: String, val word: Word)
@@ -224,6 +227,11 @@ private fun QuizFlow(
         }
 
         val item = items[index]
+        val animatedProgress by animateFloatAsState(
+            targetValue = if (words.isEmpty()) 0f else (index + 1).toFloat() / words.size,
+            animationSpec = tween(260),
+            label = "quizProgress"
+        )
         val word = item.word
         val pool = config.poolByDeckId[item.deckId] ?: words
         val options = remember(item.deckId, word.word, pool, index) {
@@ -273,7 +281,7 @@ private fun QuizFlow(
                 )
             }
             LinearProgressIndicator(
-                progress = { (index + 1).toFloat() / words.size },
+                progress = { animatedProgress },
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -472,16 +480,17 @@ private fun ChoiceOptionCard(
     state: OptionVisualState,
     onClick: () -> Unit
 ) {
-    val containerColor = when (state) {
+    val targetColor = when (state) {
         OptionVisualState.CORRECT -> MaterialTheme.colorScheme.primaryContainer
         OptionVisualState.WRONG -> MaterialTheme.colorScheme.errorContainer
-        OptionVisualState.DIMMED -> MaterialTheme.colorScheme.surface
+        OptionVisualState.DIMMED -> MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
         OptionVisualState.DEFAULT -> MaterialTheme.colorScheme.surfaceVariant
     }
+    val containerColor by animateColorAsState(targetColor, tween(220), label = "optionColor")
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = state == OptionVisualState.DEFAULT, onClick = onClick)
+            .pressClickable(enabled = state == OptionVisualState.DEFAULT, onClick = onClick)
             .glassEdge(),
         colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {

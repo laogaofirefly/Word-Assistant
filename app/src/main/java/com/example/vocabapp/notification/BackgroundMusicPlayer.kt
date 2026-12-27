@@ -131,8 +131,16 @@ object BackgroundMusicPlayer {
                 onTrackCompleted()
                 true
             }
-            mp.prepare()
-            mp.start()
+            // 异步准备，避免打开软件或切换曲目时阻塞主线程造成卡顿
+            mp.setOnPreparedListener {
+                if (player == mp && enabled && !activityPaused && !wordPaused) {
+                    mp.start()
+                } else {
+                    mp.release()
+                    if (player == mp) player = null
+                }
+            }
+            mp.prepareAsync()
         } catch (e: Exception) {
             releasePlayer()
         }

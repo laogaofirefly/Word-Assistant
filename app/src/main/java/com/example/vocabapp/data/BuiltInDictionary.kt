@@ -30,7 +30,8 @@ object BuiltInDictionary {
 
     /** 将内置词库索引复制到私有目录（仅首次或 APP 版本升级时执行） */
     fun ensureReady(context: Context): String? = synchronized(lock) {
-        val name = "default_dict_v${DB_VERSION}_${com.example.vocabapp.BuildConfig.VERSION_CODE}.db"
+        // 词典内容只随 DB_VERSION 变化，避免每次 APP 升级都重复复制 4.2MB 数据库导致启动变慢
+        val name = "default_dict_v${DB_VERSION}.db"
         val target = File(context.filesDir, name)
         if (target.exists() && target.length() > 0) {
             dbPath = target.absolutePath

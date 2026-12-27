@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
@@ -63,70 +64,95 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(30.dp)
 )
 
-/** 半透明白/蓝紫磨砂面板，让圆角卡片呈现玻璃质感 */
+/** 半透明白/蓝紫磨砂面板，让圆角卡片呈现玻璃质感且保持清晰对比度 */
 private val AppColorScheme = lightColorScheme(
-    primary = Color(0xFF5B6EE1),
+    primary = Color(0xFF4F62D9),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF6E82FF).copy(alpha = 0.16f),
-    onPrimaryContainer = Color(0xFF1D2A66),
-    secondary = Color(0xFF625B71),
+    primaryContainer = Color(0xFF6E82FF).copy(alpha = 0.20f),
+    onPrimaryContainer = Color(0xFF1B285E),
+    secondary = Color(0xFF5B546D),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFF8B7FA8).copy(alpha = 0.16f),
+    secondaryContainer = Color(0xFF8B7FA8).copy(alpha = 0.18f),
     onSecondaryContainer = Color(0xFF2B2340),
-    tertiary = Color(0xFF8A5A6C),
+    tertiary = Color(0xFF865468),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFC77D9A).copy(alpha = 0.18f),
+    tertiaryContainer = Color(0xFFC77D9A).copy(alpha = 0.20f),
     onTertiaryContainer = Color(0xFF4A1F30),
-    background = Color(0xFFEEF2FF),
-    onBackground = Color(0xFF1C1B26),
-    surface = Color(0xFFFFFFFF).copy(alpha = 0.58f),
-    onSurface = Color(0xFF1C1B26),
-    surfaceVariant = Color(0xFFFFFFFF).copy(alpha = 0.66f),
-    onSurfaceVariant = Color(0xFF444659),
-    surfaceContainerLowest = Color(0xFFFFFFFF).copy(alpha = 0.84f),
-    surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = 0.68f),
-    surfaceContainer = Color(0xFFFFFFFF).copy(alpha = 0.74f),
-    surfaceContainerHigh = Color(0xFFF7F9FF).copy(alpha = 0.90f),
-    surfaceContainerHighest = Color(0xFFF4F6FF).copy(alpha = 0.96f),
-    outline = Color(0xFF7A7E99),
-    outlineVariant = Color(0xFFD3D8EC),
-    error = Color(0xFFC23B32),
+    background = Color(0xFFEDF1FF),
+    onBackground = Color(0xFF1A1A26),
+    surface = Color(0xFFFFFFFF).copy(alpha = 0.68f),
+    onSurface = Color(0xFF1A1A26),
+    surfaceVariant = Color(0xFFFFFFFF).copy(alpha = 0.76f),
+    onSurfaceVariant = Color(0xFF3C4056),
+    surfaceContainerLowest = Color(0xFFFFFFFF).copy(alpha = 0.90f),
+    surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = 0.78f),
+    surfaceContainer = Color(0xFFFFFFFF).copy(alpha = 0.84f),
+    surfaceContainerHigh = Color(0xFFF7F9FF).copy(alpha = 0.94f),
+    surfaceContainerHighest = Color(0xFFF3F6FF).copy(alpha = 0.98f),
+    outline = Color(0xFF6E7392),
+    outlineVariant = Color(0xFFCCD2E8),
+    error = Color(0xFFC5332B),
     onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6).copy(alpha = 0.90f),
+    errorContainer = Color(0xFFFFDAD6).copy(alpha = 0.92f),
     onErrorContainer = Color(0xFF7A1A14)
 )
 
+/** 深色玻璃：提高面板与文字对比，尤其保证底部导航栏在深色背景下清晰可辨 */
 private val AppDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFB4C0FF),
-    onPrimary = Color(0xFF18225B),
-    primaryContainer = Color(0xFF8EA4FF).copy(alpha = 0.20f),
-    onPrimaryContainer = Color(0xFFE4E9FF),
-    secondary = Color(0xFFCBC2DB),
+    primary = Color(0xFFBDC8FF),
+    onPrimary = Color(0xFF15205A),
+    primaryContainer = Color(0xFF7C91FF).copy(alpha = 0.32f),
+    onPrimaryContainer = Color(0xFFF0F3FF),
+    secondary = Color(0xFFD8CFEA),
     onSecondary = Color(0xFF332D41),
-    secondaryContainer = Color(0xFFCBBCE6).copy(alpha = 0.16f),
-    onSecondaryContainer = Color(0xFFEAE1F8),
-    tertiary = Color(0xFFFFB0C0),
+    secondaryContainer = Color(0xFFB9A8E6).copy(alpha = 0.24f),
+    onSecondaryContainer = Color(0xFFF0E9FF),
+    tertiary = Color(0xFFFFB8C8),
     onTertiary = Color(0xFF4C1228),
-    tertiaryContainer = Color(0xFFFFB0C0).copy(alpha = 0.16f),
-    onTertiaryContainer = Color(0xFFFFD9E2),
+    tertiaryContainer = Color(0xFFFFB0C0).copy(alpha = 0.22f),
+    onTertiaryContainer = Color(0xFFFFE0E8),
     background = Color(0xFF0E101A),
-    onBackground = Color(0xFFE8EAF5),
-    surface = Color(0xFFFFFFFF).copy(alpha = 0.08f),
-    onSurface = Color(0xFFE8EAF5),
-    surfaceVariant = Color(0xFFFFFFFF).copy(alpha = 0.09f),
-    onSurfaceVariant = Color(0xFFC9CCDC),
-    surfaceContainerLowest = Color(0xFF181B28),
-    surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = 0.07f),
-    surfaceContainer = Color(0xFFFFFFFF).copy(alpha = 0.10f),
-    surfaceContainerHigh = Color(0xFF262A3C).copy(alpha = 0.92f),
-    surfaceContainerHighest = Color(0xFF2C3044).copy(alpha = 0.96f),
-    outline = Color(0xFF90909C),
-    outlineVariant = Color(0xFF3A3E52),
+    onBackground = Color(0xFFF0F2FA),
+    surface = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+    onSurface = Color(0xFFF0F2FA),
+    surfaceVariant = Color(0xFFFFFFFF).copy(alpha = 0.12f),
+    onSurfaceVariant = Color(0xFFD4D8EA),
+    surfaceContainerLowest = Color(0xFF1C2032),
+    surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+    surfaceContainer = Color(0xFFFFFFFF).copy(alpha = 0.13f),
+    surfaceContainerHigh = Color(0xFF2B3046).copy(alpha = 0.96f),
+    surfaceContainerHighest = Color(0xFF353B54).copy(alpha = 0.98f),
+    outline = Color(0xFFA7ACC4),
+    outlineVariant = Color(0xFF4C5370),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6)
 )
+
+/** 底部导航栏专用配色，避免深色透明叠加导致几乎看不见 */
+private val DarkNavContainer = Color(0xFF242A40).copy(alpha = 0.96f)
+private val LightNavContainer = Color(0xFFFFFFFF).copy(alpha = 0.92f)
+private val DarkNavActive = Color(0xFFDCE3FF)
+private val DarkNavInactive = Color(0xFFB4BCD4)
+private val DarkNavIndicator = Color(0xFF7186F5).copy(alpha = 0.38f)
+private val LightNavIndicator = Color(0xFF6E82FF).copy(alpha = 0.22f)
+
+@Composable
+fun navBarContainerColor(): Color = if (LocalAppDarkTheme.current) DarkNavContainer else LightNavContainer
+
+@Composable
+fun navBarItemColors(): androidx.compose.material3.NavigationBarItemColors {
+    val dark = LocalAppDarkTheme.current
+    val scheme = MaterialTheme.colorScheme
+    return androidx.compose.material3.NavigationBarItemDefaults.colors(
+        selectedIconColor = if (dark) DarkNavActive else scheme.primary,
+        selectedTextColor = if (dark) DarkNavActive else scheme.primary,
+        indicatorColor = if (dark) DarkNavIndicator else LightNavIndicator,
+        unselectedIconColor = if (dark) DarkNavInactive else scheme.onSurfaceVariant,
+        unselectedTextColor = if (dark) DarkNavInactive else scheme.onSurfaceVariant
+    )
+}
 
 private fun TextStyle.styled(
     factor: Float,
@@ -141,7 +167,11 @@ private fun TextStyle.styled(
 )
 
 @Composable
-fun scaledTypography(factor: Float): Typography {
+fun scaledTypography(factor: Float): Typography = remember(factor) {
+    buildTypography(factor)
+}
+
+private fun buildTypography(factor: Float): Typography {
     val base = Typography()
     return Typography(
         displayLarge = base.displayLarge.styled(factor, FontWeight.ExtraBold, -0.8f),
@@ -170,11 +200,11 @@ fun Modifier.glassEdge(
 ): Modifier {
     val dark = LocalAppDarkTheme.current
     val topAlpha = if (dark) {
-        if (emphasized) 0.34f else 0.20f
+        if (emphasized) 0.58f else 0.32f
     } else {
-        if (emphasized) 0.98f else 0.85f
+        if (emphasized) 0.98f else 0.88f
     }
-    val bottomAlpha = if (dark) 0.04f else 0.22f
+    val bottomAlpha = if (dark) 0.10f else 0.24f
     return border(
         width = 1.dp,
         brush = Brush.verticalGradient(

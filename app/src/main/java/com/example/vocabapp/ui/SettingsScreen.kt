@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,6 +34,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,7 +42,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.BuildConfig
 import com.example.vocabapp.data.AppSettings
+import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.ui.theme.glassEdge
 
@@ -84,6 +90,10 @@ fun SettingsScreen(
     onMusicPlayModeChange: (String) -> Unit,
     onClearAllMusic: () -> Unit,
     onAutoPlayAudioChange: (Boolean) -> Unit,
+    defaultReciteCount: Int,
+    defaultQuizMode: StudyMode,
+    onDefaultReciteCountChange: (Int) -> Unit,
+    onDefaultQuizModeChange: (StudyMode) -> Unit,
     padding: PaddingValues
 ) {
     val imageThumb = remember(settings.backgroundImagePath) {
@@ -344,6 +354,67 @@ fun SettingsScreen(
                     onCheckedChange = onAutoPlayAudioChange
                 )
             }
+        }
+
+        SettingsSection(icon = Icons.Default.School, title = "背诵默认设置") {
+            var countInput by remember {
+                mutableStateOf(if (defaultReciteCount == 0) "" else defaultReciteCount.toString())
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = countInput,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(6)
+                        countInput = digits
+                        onDefaultReciteCountChange(digits.toIntOrNull() ?: 0)
+                    },
+                    label = { Text("默认背诵词数") },
+                    supportingText = { Text("填 0 或留空表示不限制（按词库剩余全部）") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0, 10, 20, 30, 50, 100).forEach { preset ->
+                    FilterChip(
+                        selected = defaultReciteCount == preset,
+                        onClick = {
+                            countInput = if (preset == 0) "" else preset.toString()
+                            onDefaultReciteCountChange(preset)
+                        },
+                        label = { Text(if (preset == 0) "不限制" else "$preset 词") }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "背诵后默认进入的自测板块",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StudyMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = defaultQuizMode == mode,
+                        onClick = { onDefaultQuizModeChange(mode) },
+                        label = { Text(if (mode == StudyMode.RECOGNIZE) "板块一 · 只认识" else "板块二 · 会写") }
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "进入背诵页面时仍可自由修改本次词数与板块，不设上限",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Text(
