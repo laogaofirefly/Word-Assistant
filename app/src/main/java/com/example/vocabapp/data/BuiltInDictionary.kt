@@ -6,6 +6,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 软件内置英文词库（来自 LDream-wordbook 1.2.3）。
@@ -22,6 +23,10 @@ object BuiltInDictionary {
     private val lock = Any()
     private var dbPath: String? = null
     private val audioBytesCache = ConcurrentHashMap<String, ByteArray>()
+
+    /** 内置词书与词典索引的内存缓存：内容随 APP 版本固定，进程内只构建一次，避免重复全量扫描 SQLite */
+    private val decksCache = AtomicReference<List<Deck>?>(null)
+    private val infoCache = AtomicReference<Map<String, Pair<String?, Boolean>>?>(null)
 
     /** 将内置词库索引复制到私有目录（仅首次或 APP 版本升级时执行） */
     fun ensureReady(context: Context): String? = synchronized(lock) {
@@ -60,8 +65,9 @@ object BuiltInDictionary {
 
     /** 加载全部内置词书，与用户词库统一为 Deck 列表 */
     fun loadDecks(context: Context): List<Deck> {
+        decksCache.get()?.let { return it }
         val db = open(context) ?: return emptyList()
-        return try {
+        val loaded = try {
             val books = mutableListOf<Triple<String, String, String>>()
             db.rawQuery("SELECT id, title, subtitle FROM books ORDER BY sort", null).use { c ->
                 while (c.moveToNext()) {
@@ -117,28 +123,33 @@ object BuiltInDictionary {
         } finally {
             db.close()
         }
+        decksCache.compareAndSet(null, loaded)
+        return decksCache.get() ?: loaded
     }
 
-    private fun dictionaryInfo(context: Context): HashMap<String, Pair<String?, Boolean>>? {
+    private fun dictionaryInfo(context: Context): Map<String, Pair<String?, Boolean>>? {
+        infoCache.get()?.let { return it }
         val db = open(context) ?: return null
-        return try {
-            val info = HashMap<String, Pair<String?, Boolean>>()
+        val info = try {
+            val map = HashMap<String, Pair<String?, Boolean>>()
             db.rawQuery("SELECT word, phonetic FROM words", null).use { c ->
                 while (c.moveToNext()) {
-                    info[c.getString(0).lowercase()] = c.getString(1)?.takeIf { it.isNotEmpty() } to false
+                    map[c.getString(0).lowercase()] = c.getString(1)?.takeIf { it.isNotEmpty() } to false
                 }
             }
             db.rawQuery("SELECT word FROM audio_index", null).use { c ->
                 while (c.moveToNext()) {
                     val key = c.getString(0).lowercase()
-                    val old = info[key]
-                    info[key] = (old?.first) to true
+                    val old = map[key]
+                    map[key] = (old?.first) to true
                 }
             }
-            info
+            map
         } finally {
             db.close()
         }
+        infoCache.compareAndSet(null, info)
+        return infoCache.get() ?: info
     }
 
     private fun enrichWords(

@@ -1,5 +1,6 @@
 package com.example.vocabapp.ui.theme
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -12,12 +13,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 val LocalAppFontScale = compositionLocalOf { 1.0f }
 
@@ -109,20 +113,21 @@ fun VocabTheme(
 /** 全局背景：可选自定义图片 + 柔和遮罩，保证前景文字始终清晰 */
 @Composable
 fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
-    val bitmap = remember(backgroundPath) {
-        backgroundPath?.let { path ->
+    val bitmap by produceState<Bitmap?>(null, backgroundPath) {
+        value = if (backgroundPath == null) null else withContext(Dispatchers.IO) {
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(path, bounds)
+                BitmapFactory.decodeFile(backgroundPath, bounds)
                 val sample = maxOf(1, kotlin.math.ceil(maxOf(bounds.outWidth, bounds.outHeight) / 1600.0).toInt())
-                BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+                BitmapFactory.decodeFile(backgroundPath, BitmapFactory.Options().apply { inSampleSize = sample })
             }.getOrNull()
         }
     }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        if (bitmap != null) {
+        val bmp = bitmap
+        if (bmp != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

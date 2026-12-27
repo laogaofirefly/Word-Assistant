@@ -143,19 +143,26 @@ object StatsCalculator {
         }
 
         val deckStats = decks.map { deck ->
-            val deckLevels = deck.words.mapNotNull { word ->
-                progress[deckProgressKey(deck.id, word.word)]?.effectiveLevel()
-            }
-            val due = deck.words.count { word ->
-                EbbinghausScheduler.isDue(progress[deckProgressKey(deck.id, word.word)], now)
+            val prefix = "${deck.id}::"
+            var tested = 0
+            var levelSum = 0.0
+            var due = 0
+            deck.words.forEach { word ->
+                val record = progress[prefix + word.word.trim().lowercase()]
+                val level = record?.effectiveLevel()
+                if (level != null) {
+                    tested += 1
+                    levelSum += level
+                }
+                if (record != null && EbbinghausScheduler.isDue(record, now)) due += 1
             }
             DeckStat(
                 id = deck.id,
                 name = deck.name,
                 isGroup = deck.id.startsWith(GROUP_DECK_PREFIX),
                 total = deck.words.size,
-                tested = deckLevels.size,
-                averageLevel = if (deckLevels.isEmpty()) 0.0 else deckLevels.average(),
+                tested = tested,
+                averageLevel = if (tested == 0) 0.0 else levelSum / tested,
                 dueCount = due
             )
         }

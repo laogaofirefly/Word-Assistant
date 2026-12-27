@@ -65,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,6 +85,7 @@ import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.LevelSystem
+import com.example.vocabapp.data.LearningStats
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StatsCalculator
 import com.example.vocabapp.data.StudyMode
@@ -93,6 +95,8 @@ import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.VocabTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -179,18 +183,27 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         }
     }
 
-    val dueWords = remember(allLearnDecks, viewModel.progress.value) {
-        EbbinghausScheduler.dueWords(allLearnDecks, viewModel.progress.value)
+    val dueWords by produceState(emptyList<DueWord>(), allLearnDecks, viewModel.progress.value) {
+        value = withContext(Dispatchers.Default) {
+            EbbinghausScheduler.dueWords(allLearnDecks, viewModel.progress.value)
+        }
     }
     val testedCount = remember(viewModel.progress.value) {
         viewModel.progress.value.values.count { it.effectiveLevel() != null }
     }
-    val learningStats = remember(allLearnDecks, viewModel.progress.value, viewModel.studyLog.value) {
-        StatsCalculator.compute(
-            decks = allLearnDecks,
-            progress = viewModel.progress.value,
-            studyLog = viewModel.studyLog.value
-        )
+    val learningStats by produceState(
+        LearningStats(),
+        allLearnDecks,
+        viewModel.progress.value,
+        viewModel.studyLog.value
+    ) {
+        value = withContext(Dispatchers.Default) {
+            StatsCalculator.compute(
+                decks = allLearnDecks,
+                progress = viewModel.progress.value,
+                studyLog = viewModel.studyLog.value
+            )
+        }
     }
     val levelInfo = remember(viewModel.studyLog.value) {
         LevelSystem.fromStudyLog(viewModel.studyLog.value)

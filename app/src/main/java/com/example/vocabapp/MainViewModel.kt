@@ -225,16 +225,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveProgress(key: String, record: ProgressRecord) = viewModelScope.launch {
-        val next = progress.value.toMutableMap()
-        next[key] = record
-        progress.value = next
-        progressRepository.save(next)
+        val next = progress.value.toMutableMap().apply { put(key, record) }
         val previousLevel = LevelSystem.fromStudyLog(studyLog.value).level
+        // 先串行写入打卡日志，再一次性更新 progress 与 studyLog，避免同一帧内触发两次统计重算
         val updatedLog = studyLogRepository.record(
             key,
             record.lastTestedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
         )
+        progress.value = next
         studyLog.value = updatedLog
+        progressRepository.save(next)
         val newLevel = LevelSystem.fromStudyLog(updatedLog).level
         if (newLevel > previousLevel) {
             message.value = "升级啦！Lv.$newLevel · ${LevelSystem.titleFor(newLevel)}"
@@ -260,14 +260,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun reloadDecks() {
-        val loaded = repository.loadDecks()
-        decks.value = BuiltInDictionary.enrich(getApplication(), loaded)
+        val loaded = withContext(Dispatchers.IO) { repository.loadDecks() }
+        val enriched = withContext(Dispatchers.Default) {
+            BuiltInDictionary.enrich(getApplication(), loaded)
+        }
+        decks.value = enriched
     }
 
     private suspend fun reloadGroups() {
-        groups.value = groupRepository.load().map { group ->
-            group.copy(words = BuiltInDictionary.enrichWords(getApplication(), group.words))
+        val loaded = withContext(Dispatchers.IO) { groupRepository.load() }
+        val enriched = withContext(Dispatchers.Default) {
+            loaded.map { group ->
+                group.copy(words = BuiltInDictionary.enrichWords(getApplication(), group.words))
+            }
         }
+        groups.value = enriched
     }
 
     fun createGroup(name: String) = viewModelScope.launch {
