@@ -164,6 +164,9 @@ private fun QuizFlow(
         roundResults = roundResults + RoundResult(currentChoice.level, combined)
     }
 
+    val showSpellKeyboard = config.mode == StudyMode.SPELL &&
+        index < words.size && choiceAnswer != null && spellAnswer == null
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -174,6 +177,21 @@ private fun QuizFlow(
                     }
                 }
             )
+        },
+        bottomBar = {
+            if (showSpellKeyboard) {
+                SpellKeyboard(
+                    shiftOn = shiftOn,
+                    onKey = { ch ->
+                        if (spellInput.length < words[index].word.length + 10) {
+                            spellInput += ch
+                            if (shiftOn) shiftOn = false
+                        }
+                    },
+                    onShift = { shiftOn = !shiftOn },
+                    onBackspace = { if (spellInput.isNotEmpty()) spellInput = spellInput.dropLast(1) }
+                )
+            }
         }
     ) { padding ->
         if (index >= words.size) {
@@ -210,18 +228,15 @@ private fun QuizFlow(
         val choice = choiceAnswer
         val spell = spellAnswer
         val correctOptionIndex = options.indexOfFirst { it.isCorrect }
-        val showSpellKeyboard = config.mode == StudyMode.SPELL && choice != null && spell == null
-        val maxSpellLength = word.word.length + 10
 
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "第 ${index + 1} / ${words.size} 题",
@@ -354,8 +369,13 @@ private fun QuizFlow(
                         textAlign = TextAlign.Center
                     )
                 }
+                Button(
+                    onClick = { submitSpellAnswer() },
+                    enabled = spellInput.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("提交拼写") }
                 Text(
-                    "已输入 ${spellInput.length} / 最多 $maxSpellLength 个字符 · 使用下方内置键盘，不会弹出系统键盘",
+                    "拼写忽略大小写 · 使用下方内置键盘",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -401,23 +421,6 @@ private fun QuizFlow(
                         questionStart = System.nanoTime()
                     }
                 )
-            }
-            if (showSpellKeyboard) {
-                SpellKeyboard(
-                    input = spellInput,
-                    shiftOn = shiftOn,
-                    onKey = { ch ->
-                        if (spellInput.length < maxSpellLength) {
-                            spellInput += ch
-                            if (shiftOn) shiftOn = false
-                        }
-                    },
-                    onShift = { shiftOn = !shiftOn },
-                    onBackspace = { if (spellInput.isNotEmpty()) spellInput = spellInput.dropLast(1) },
-                    onClear = { spellInput = "" },
-                    onSubmit = { submitSpellAnswer() }
-                )
-            }
             }
         }
     }

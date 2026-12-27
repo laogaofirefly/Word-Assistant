@@ -31,17 +31,18 @@ import androidx.compose.ui.unit.sp
 private val ROW_1 = listOf('q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p')
 private val ROW_2 = listOf('a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l')
 private val ROW_3 = listOf('z', 'x', 'c', 'v', 'b', 'n', 'm')
+private val KEY_HEIGHT = 56.dp
 
-/** 拼写题内置 QWERTY 键盘：无需呼出系统软键盘，避免遮挡题目并保证计时准确 */
+/**
+ * 拼写题内置 QWERTY 键盘：固定高度、无动态提示文本，不随按键状态改变尺寸，
+ * 作为 Scaffold 的 bottomBar 固定在同一位置，不会在点击时上移。
+ */
 @Composable
 fun SpellKeyboard(
-    input: String,
     shiftOn: Boolean,
     onKey: (Char) -> Unit,
     onShift: () -> Unit,
-    onBackspace: () -> Unit,
-    onClear: () -> Unit,
-    onSubmit: () -> Unit
+    onBackspace: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -50,16 +51,10 @@ fun SpellKeyboard(
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            "内置键盘 · 拼写忽略大小写${if (shiftOn) " · 大写已开启" else ""}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
         KeyRow(ROW_1, shiftOn, onKey)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Spacer(Modifier.weight(0.45f))
             ROW_2.forEach { letter ->
@@ -69,13 +64,13 @@ fun SpellKeyboard(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             FunctionKey(
                 text = "⇧",
                 active = shiftOn,
                 onClick = onShift,
-                modifier = Modifier.weight(1.4f)
+                modifier = Modifier.weight(1.45f)
             )
             ROW_3.forEach { letter ->
                 LetterKey(letter, shiftOn, onKey, Modifier.weight(1f))
@@ -83,21 +78,7 @@ fun SpellKeyboard(
             FunctionKey(
                 icon = Icons.AutoMirrored.Filled.Backspace,
                 onClick = onBackspace,
-                modifier = Modifier.weight(1.4f)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            FunctionKey(text = "清空", onClick = onClear, modifier = Modifier.weight(1f), enabled = input.isNotEmpty())
-            FunctionKey(text = "空格", onClick = { onKey(' ') }, modifier = Modifier.weight(1.2f))
-            FunctionKey(
-                text = "提交拼写",
-                onClick = onSubmit,
-                modifier = Modifier.weight(1.8f),
-                enabled = input.isNotBlank(),
-                highlighted = true
+                modifier = Modifier.weight(1.45f)
             )
         }
     }
@@ -111,7 +92,7 @@ private fun KeyRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         letters.forEach { letter ->
             LetterKey(letter, shiftOn, onKey, Modifier.weight(1f))
@@ -135,7 +116,7 @@ private fun LetterKey(
         contentColor = fg,
         onClick = { onKey(if (shiftOn) letter.uppercaseChar() else letter) }
     ) {
-        Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Text(label, fontSize = 20.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -144,36 +125,21 @@ private fun FunctionKey(
     text: String? = null,
     icon: ImageVector? = null,
     active: Boolean = false,
-    enabled: Boolean = true,
-    highlighted: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg = when {
-        highlighted -> MaterialTheme.colorScheme.primary
-        active -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surface
-    }
-    val fg = when {
-        highlighted -> MaterialTheme.colorScheme.onPrimary
-        active -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val bg = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    val fg = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     KeyBox(
         modifier = modifier,
         background = bg,
         contentColor = fg,
-        enabled = enabled,
         onClick = onClick
     ) {
         if (text != null) {
-            Text(
-                text,
-                fontSize = if (text.length > 2) 13.sp else 16.sp,
-                fontWeight = if (highlighted || active) FontWeight.Bold else FontWeight.Medium
-            )
+            Text(text, fontSize = 20.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
         } else if (icon != null) {
-            Icon(icon, contentDescription = "退格", modifier = Modifier.height(20.dp))
+            Icon(icon, contentDescription = "退格", modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -183,21 +149,18 @@ private fun KeyBox(
     modifier: Modifier,
     background: Color,
     contentColor: Color,
-    enabled: Boolean = true,
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
     Box(
         modifier = modifier
-            .height(46.dp)
+            .height(KEY_HEIGHT)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (enabled) background else background.copy(alpha = 0.5f))
-            .clickable(enabled = enabled, onClick = onClick),
+            .background(background)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        CompositionLocalProvider(
-            LocalContentColor provides if (enabled) contentColor else contentColor.copy(alpha = 0.5f)
-        ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
             content()
         }
     }
