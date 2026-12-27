@@ -27,6 +27,8 @@ class ProgressRepository(private val context: Context) {
                     combinedLevel = obj.optInt("combinedLevel", 0).takeIf { it in 1..10 },
                     recognizeCount = obj.optInt("recognizeCount", 0),
                     spellCount = obj.optInt("spellCount", 0),
+                    reviewCount = obj.optInt("reviewCount", 0),
+                    nextReviewAt = obj.optLong("nextReviewAt", 0L),
                     lastTestedAt = obj.optLong("lastTestedAt", 0L)
                 )
             }
@@ -44,6 +46,8 @@ class ProgressRepository(private val context: Context) {
                 .put("key", key)
                 .put("recognizeCount", record.recognizeCount)
                 .put("spellCount", record.spellCount)
+                .put("reviewCount", record.reviewCount)
+                .put("nextReviewAt", record.nextReviewAt)
                 .put("lastTestedAt", record.lastTestedAt)
             record.recognizeLevel?.let { obj.put("recognizeLevel", it) }
             record.spellLevel?.let { obj.put("spellLevel", it) }

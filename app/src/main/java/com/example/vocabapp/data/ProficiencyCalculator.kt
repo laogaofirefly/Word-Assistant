@@ -50,9 +50,14 @@ object ProficiencyCalculator {
      * 生成 5 选 1（词库不足 5 词时按实际词数生成）：
      * 1 个正确释义 + 最多 4 个来自同一词库其他单词的释义，优先取不同释义，最后打乱顺序。
      */
-    fun buildChoices(words: List<Word>, targetIndex: Int, random: Random = Random(System.nanoTime())): List<Choice> {
+    fun buildChoices(
+        words: List<Word>,
+        targetIndex: Int,
+        pool: List<Word> = words,
+        random: Random = Random(System.nanoTime())
+    ): List<Choice> {
         val target = words[targetIndex]
-        val others = words.indices.filter { it != targetIndex }.shuffled(random).map { words[it] }
+        val others = pool.filter { !it.word.equals(target.word, ignoreCase = true) }.shuffled(random)
         val distractors = mutableListOf<Word>()
         val seenMeanings = mutableSetOf<String>()
         for (w in others) {

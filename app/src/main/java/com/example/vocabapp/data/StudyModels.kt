@@ -19,12 +19,24 @@ data class ProgressRecord(
     val combinedLevel: Int? = null,
     val recognizeCount: Int = 0,
     val spellCount: Int = 0,
+    val reviewCount: Int = 0,
+    val nextReviewAt: Long = 0L,
     val lastTestedAt: Long = 0L
 ) {
     fun levelFor(mode: StudyMode): Int? = when (mode) {
         StudyMode.RECOGNIZE -> recognizeLevel
         StudyMode.SPELL -> combinedLevel
     }
+
+    /** 用于遗忘曲线排期的有效档位：取两个板块中较低的档位（短板决定复习频率） */
+    fun effectiveLevel(): Int? = listOfNotNull(recognizeLevel, combinedLevel).minOrNull()
 }
 
 fun progressKey(deckId: String, word: String): String = "$deckId::${word.trim().lowercase()}"
+
+/** 每日推送设置 */
+data class PushSettings(
+    val enabled: Boolean = true,
+    val hour: Int = 8,
+    val minute: Int = 0
+)

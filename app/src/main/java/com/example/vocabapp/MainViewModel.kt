@@ -10,14 +10,19 @@ import com.example.vocabapp.data.DeckRepository
 import com.example.vocabapp.data.ImportOutcome
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.ProgressRepository
+import com.example.vocabapp.data.PushSettings
+import com.example.vocabapp.data.SettingsRepository
+import com.example.vocabapp.notification.ReviewNotifier
 import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = DeckRepository(application)
     private val progressRepository = ProgressRepository(application)
+    private val settingsRepository = SettingsRepository(application)
 
     val decks = mutableStateOf<List<Deck>>(emptyList())
     val progress = mutableStateOf<Map<String, ProgressRecord>>(emptyMap())
+    val pushSettings = mutableStateOf(PushSettings())
     val message = mutableStateOf<String?>(null)
     val isBusy = mutableStateOf(false)
 
@@ -28,6 +33,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh() = viewModelScope.launch {
         decks.value = repository.loadDecks()
         progress.value = progressRepository.load()
+        pushSettings.value = settingsRepository.load()
+        ReviewNotifier.ensureDailyAlarm(getApplication(), pushSettings.value)
+    }
+
+    fun updatePushSettings(settings: PushSettings) = viewModelScope.launch {
+        settingsRepository.save(settings)
+        pushSettings.value = settings
+        ReviewNotifier.ensureDailyAlarm(getApplication(), settings)
+    }
+
+    fun sendTestNotification() = viewModelScope.launch {
+        ReviewNotifier.sendDailyNotification(getApplication())
+        message.value = "已发送今日巩固测试通知"
     }
 
     fun saveProgress(key: String, record: ProgressRecord) = viewModelScope.launch {

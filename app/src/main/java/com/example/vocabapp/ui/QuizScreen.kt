@@ -52,13 +52,22 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Deck
+import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.ProficiencyCalculator
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.progressKey
 
-data class QuizConfig(val deck: Deck, val mode: StudyMode)
+/** 一道题所属的词库与单词，支持跨词库混合巩固时精确记录进度 */
+data class QuizItem(val deckId: String, val word: Word)
+
+data class QuizConfig(
+    val deck: Deck,
+    val mode: StudyMode,
+    val items: List<QuizItem> = deck.words.map { QuizItem(deck.id, it) },
+    val poolByDeckId: Map<String, List<Word>> = mapOf(deck.id to deck.words)
+)
 
 private data class ChoiceAnswer(
     val chosenIndex: Int,
@@ -109,7 +118,8 @@ private fun QuizFlow(
     onExit: () -> Unit,
     onRestart: () -> Unit
 ) {
-    val words = config.deck.words
+    val items = config.items
+    val words = items.map { it.word }
     var index by remember { mutableIntStateOf(0) }
     var choiceAnswer by remember { mutableStateOf<ChoiceAnswer?>(null) }
     var spellAnswer by remember { mutableStateOf<SpellAnswer?>(null) }
@@ -123,6 +133,38 @@ private fun QuizFlow(
         if (config.mode == StudyMode.SPELL && choiceAnswer != null && spellAnswer == null) {
             spellPhaseStart = System.nanoTime()
         }
+    }
+
+    fun submitSpellAnswer() {
+        if (spellInput.isBlank()) return
+        val currentChoice = choiceAnswer ?: return
+        val currentItem = items[index]
+        val currentWord = currentItem.word
+        val elapsedMs = (System.nanoTime() - spellPhaseStart) / 1_000_000L
+        val correct = ProficiencyCalculator.isSpellingCorrect(spellInput, currentWord.word)
+        val spellLevel = ProficiencyCalculator.spellLevel(correct, elapsedMs, currentWord.word.length)
+        val combined = ProficiencyCalculator.combinedLevel(
+            currentChoice.level, spellLevel, currentChoice.correct, correct
+        )
+        spellAnswer = SpellAnswer(correct, elapsedMs, spellLevel, combined)
+        val key = progressKey(currentItem.deckId, currentWord.word)
+        val prev = progress[key] ?: ProgressRecord()
+        val now = System.currentTimeMillis()
+        val nextCount = prev.reviewCount + 1
+        onSaveProgress(
+            key,
+            prev.copy(
+                spellLevel = spellLevel,
+                combinedLevel = combined,
+                spellCount = prev.spellCount + 1,
+                reviewCount = nextCount,
+                nextReviewAt = EbbinghausScheduler.nextReviewAt(
+                    minOf(currentChoice.level, combined), nextCount, now
+                ),
+                lastTestedAt = now
+            )
+        )
+        roundResults = roundResults + RoundResult(currentChoice.level, combined)
     }
 
     Scaffold(
@@ -148,9 +190,11 @@ private fun QuizFlow(
             return@Scaffold
         }
 
-        val word = words[index]
-        val options = remember(config.deck.id, index) {
-            ProficiencyCalculator.buildChoices(words, index)
+        val item = items[index]
+        val word = item.word
+        val pool = config.poolByDeckId[item.deckId] ?: words
+        val options = remember(item.deckId, word.word, pool, index) {
+            ProficiencyCalculator.buildChoices(words, index, pool)
         }
 
         if (options.size < 2) {
@@ -218,14 +262,19 @@ private fun QuizFlow(
                             val elapsedMs = (System.nanoTime() - questionStart) / 1_000_000L
                             val level = ProficiencyCalculator.recognizeLevel(option.isCorrect, elapsedMs)
                             choiceAnswer = ChoiceAnswer(optIndex, option.isCorrect, elapsedMs, level)
-                            val key = progressKey(config.deck.id, word.word)
+                            val key = progressKey(item.deckId, word.word)
                             val prev = progress[key] ?: ProgressRecord()
+                            val now = System.currentTimeMillis()
+                            val nextCount = prev.reviewCount + 1
+                            val effective = listOfNotNull(level, prev.combinedLevel).minOrNull() ?: level
                             onSaveProgress(
                                 key,
                                 prev.copy(
                                     recognizeLevel = level,
                                     recognizeCount = prev.recognizeCount + 1,
-                                    lastTestedAt = System.currentTimeMillis()
+                                    reviewCount = nextCount,
+                                    nextReviewAt = EbbinghausScheduler.nextReviewAt(effective, nextCount, now),
+                                    lastTestedAt = now
                                 )
                             )
                             if (config.mode == StudyMode.RECOGNIZE) {
@@ -297,53 +346,11 @@ private fun QuizFlow(
                     label = { Text("输入英文拼写") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = {
-                        if (spellInput.isNotBlank()) {
-                            val elapsedMs = (System.nanoTime() - spellPhaseStart) / 1_000_000L
-                            val correct = ProficiencyCalculator.isSpellingCorrect(spellInput, word.word)
-                            val spellLevel = ProficiencyCalculator.spellLevel(correct, elapsedMs, word.word.length)
-                            val combined = ProficiencyCalculator.combinedLevel(
-                                choice.level, spellLevel, choice.correct, correct
-                            )
-                            spellAnswer = SpellAnswer(correct, elapsedMs, spellLevel, combined)
-                            val key = progressKey(config.deck.id, word.word)
-                            val prev = progress[key] ?: ProgressRecord()
-                            onSaveProgress(
-                                key,
-                                prev.copy(
-                                    spellLevel = spellLevel,
-                                    combinedLevel = combined,
-                                    spellCount = prev.spellCount + 1,
-                                    lastTestedAt = System.currentTimeMillis()
-                                )
-                            )
-                            roundResults = roundResults + RoundResult(choice.level, combined)
-                        }
-                    }),
+                    keyboardActions = KeyboardActions(onDone = { submitSpellAnswer() }),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
-                    onClick = {
-                        val elapsedMs = (System.nanoTime() - spellPhaseStart) / 1_000_000L
-                        val correct = ProficiencyCalculator.isSpellingCorrect(spellInput, word.word)
-                        val spellLevel = ProficiencyCalculator.spellLevel(correct, elapsedMs, word.word.length)
-                        val combined = ProficiencyCalculator.combinedLevel(
-                            choice.level, spellLevel, choice.correct, correct
-                        )
-                        spellAnswer = SpellAnswer(correct, elapsedMs, spellLevel, combined)
-                        val key = progressKey(config.deck.id, word.word)
-                        val prev = progress[key] ?: ProgressRecord()
-                        onSaveProgress(
-                            key,
-                            prev.copy(
-                                spellLevel = spellLevel,
-                                combinedLevel = combined,
-                                spellCount = prev.spellCount + 1,
-                                lastTestedAt = System.currentTimeMillis()
-                            )
-                        )
-                        roundResults = roundResults + RoundResult(choice.level, combined)
-                    },
+                    onClick = { submitSpellAnswer() },
                     enabled = spellInput.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("提交拼写") }

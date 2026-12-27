@@ -1,8 +1,12 @@
 package com.example.vocabapp.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +30,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
@@ -53,12 +58,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +76,7 @@ import com.example.vocabapp.MainViewModel
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
+import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.ui.theme.VocabTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -80,17 +88,34 @@ perseverance,毅力,Perseverance leads to success."""
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VocabApp(viewModel: MainViewModel) {
+fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var selectedDeck by remember { mutableStateOf<Deck?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var deckToDelete by remember { mutableStateOf<Deck?>(null) }
-    var currentTab by remember { mutableStateOf(0) }
+    var currentTab by remember {
+        mutableStateOf(if (initialTab == ReviewNotifier.TAB_DAILY_REVIEW) 2 else 0)
+    }
     var studyDeckId by remember { mutableStateOf<String?>(null) }
     var studyMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
     var selfTestEnabled by remember { mutableStateOf(true) }
+    var reviewMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
     var activeQuiz by remember { mutableStateOf<QuizConfig?>(null) }
     val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
         ?: viewModel.decks.value.firstOrNull()
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* 无论是否授权都按用户选择保存开关 */ }
+
+    fun updatePush(enabled: Boolean) {
+        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        viewModel.updatePushSettings(viewModel.pushSettings.value.copy(enabled = enabled))
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel.message.value) {
@@ -115,12 +140,14 @@ fun VocabApp(viewModel: MainViewModel) {
 
     VocabTheme {
         when {
-            activeQuiz != null -> QuizScreen(
-                config = activeQuiz!!,
-                progress = viewModel.progress.value,
-                onSaveProgress = viewModel::saveProgress,
-                onExit = { activeQuiz = null }
-            )
+            activeQuiz != null -> key(activeQuiz) {
+                QuizScreen(
+                    config = activeQuiz!!,
+                    progress = viewModel.progress.value,
+                    onSaveProgress = viewModel::saveProgress,
+                    onExit = { activeQuiz = null }
+                )
+            }
 
             selectedDeck != null -> DeckDetailScreen(
                 deck = selectedDeck!!,
@@ -131,7 +158,15 @@ fun VocabApp(viewModel: MainViewModel) {
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     TopAppBar(
-                        title = { Text(if (currentTab == 0) "我的词库" else "背单词") },
+                        title = {
+                            Text(
+                                when (currentTab) {
+                                    0 -> "我的词库"
+                                    1 -> "背单词"
+                                    else -> "今日巩固"
+                                }
+                            )
+                        },
                         actions = {
                             if (currentTab == 0) {
                                 TextButton(onClick = { showImportDialog = true }) {
@@ -161,19 +196,25 @@ fun VocabApp(viewModel: MainViewModel) {
                             icon = { Icon(Icons.Default.School, contentDescription = null) },
                             label = { Text("背单词") }
                         )
+                        NavigationBarItem(
+                            selected = currentTab == 2,
+                            onClick = { currentTab = 2 },
+                            icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) },
+                            label = { Text("今日巩固") }
+                        )
                     }
                 }
             ) { padding ->
-                if (currentTab == 0) {
-                    DeckListScreen(
+                when (currentTab) {
+                    0 -> DeckListScreen(
                         decks = viewModel.decks.value,
                         padding = padding,
                         onUploadClick = { showImportDialog = true },
                         onDeckClick = { selectedDeck = it },
                         onDeleteClick = { deckToDelete = it }
                     )
-                } else {
-                    StudyScreen(
+
+                    1 -> StudyScreen(
                         decks = viewModel.decks.value,
                         selectedDeck = studyDeck,
                         onSelectDeck = { studyDeckId = it.id },
@@ -184,6 +225,33 @@ fun VocabApp(viewModel: MainViewModel) {
                         onSelfTestChange = { selfTestEnabled = it },
                         onStartQuiz = { studyDeck?.let { activeQuiz = QuizConfig(it, studyMode) } },
                         onGoToDecks = { currentTab = 0 },
+                        padding = padding
+                    )
+
+                    else -> DailyReviewScreen(
+                        decks = viewModel.decks.value,
+                        progress = viewModel.progress.value,
+                        settings = viewModel.pushSettings.value,
+                        reviewMode = reviewMode,
+                        onReviewModeChange = { reviewMode = it },
+                        onTogglePush = { updatePush(it) },
+                        onTimeChange = { hour, minute ->
+                            viewModel.updatePushSettings(
+                                viewModel.pushSettings.value.copy(hour = hour, minute = minute)
+                            )
+                        },
+                        onTestNotification = { viewModel.sendTestNotification() },
+                        onStartReview = { due ->
+                            if (due.isNotEmpty()) {
+                                activeQuiz = QuizConfig(
+                                    deck = due.first().deck,
+                                    mode = reviewMode,
+                                    items = due.map { QuizItem(it.deck.id, it.word) },
+                                    poolByDeckId = viewModel.decks.value.associate { it.id to it.words }
+                                )
+                            }
+                        },
+                        onGoToStudy = { currentTab = 1 },
                         padding = padding
                     )
                 }
