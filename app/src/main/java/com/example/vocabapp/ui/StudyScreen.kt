@@ -1,9 +1,7 @@
 package com.example.vocabapp.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,27 +20,34 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Deck
+import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.progressKey
 
+/** 背单词首页：等级进度、快捷入口、词库与板块选择，底部固定开始自测 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudyScreen(
@@ -58,6 +63,8 @@ fun StudyScreen(
     onStartRecite: () -> Unit,
     groupCount: Int,
     onOpenGroups: () -> Unit,
+    levelInfo: LevelInfo,
+    onOpenPk: () -> Unit,
     onGoToDecks: () -> Unit,
     padding: PaddingValues
 ) {
@@ -88,213 +95,226 @@ fun StudyScreen(
         return
     }
 
-    val levels = selectedDeck?.words?.mapNotNull {
-        progress[progressKey(selectedDeck.id, it.word)]?.levelFor(mode)
-    } ?: emptyList()
     val total = selectedDeck?.words?.size ?: 0
-    val distribution = (1..10).map { level -> levels.count { it == level } }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card(
-                modifier = Modifier.weight(1f).clickable(onClick = onStartRecite),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.MenuBook,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "开始背诵",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "顺序或自选，逐词记忆后进入自测",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Card(
-                modifier = Modifier.weight(1f).clickable(onClick = onOpenGroups),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Icon(
-                        Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "单词小组${if (groupCount > 0) " ($groupCount)" else ""}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "自定义分组，组内独立学习",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        Text("选择词库", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            decks.forEach { deck ->
-                FilterChip(
-                    selected = selectedDeck?.id == deck.id,
-                    onClick = { onSelectDeck(deck) },
-                    label = { Text("${deck.name} (${deck.words.size})") }
-                )
-            }
-        }
-
-        Text("选择板块", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        StudyMode.entries.forEach { item ->
-            val modeLevels = selectedDeck?.words?.mapNotNull {
-                progress[progressKey(selectedDeck.id, it.word)]?.levelFor(item)
-            } ?: emptyList()
-            val selected = mode == item
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelectMode(item) },
-                colors = CardDefaults.cardColors(
-                    containerColor = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    }
-                )
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (item == StudyMode.RECOGNIZE) {
-                            Icons.Default.CheckCircle
-                        } else {
-                            Icons.Default.Edit
-                        },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            item.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "已测 ${modeLevels.size} / $total 词" +
-                                if (modeLevels.isNotEmpty()) " · 平均 ${"%.1f".format(modeLevels.average())} / 10" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    "熟练度分布（1~10 档）",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+            LevelCard(info = levelInfo, compact = true)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EntryCard(
+                    title = "开始背诵",
+                    subtitle = "顺序 / 自选 · 背完自测",
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                    onClick = onStartRecite
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(110.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    distribution.forEachIndexed { idx, count ->
-                        val level = idx + 1
-                        val ratio = if (levels.isEmpty()) 0f else count.toFloat() / levels.size
-                        val barHeight = (10f + 80f * ratio).dp
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom
-                        ) {
-                            if (count > 0) {
-                                Text("$count", style = MaterialTheme.typography.labelSmall)
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(barHeight)
-                                    .background(
-                                        color = if (levels.isEmpty()) {
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                                        } else {
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f + 0.75f * level / 10f)
-                                        },
-                                        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
-                                    )
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text("$level", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "已测 ${levels.size} / $total 词" +
-                        if (levels.isNotEmpty()) " · 平均 ${"%.1f".format(levels.average())} / 10" else " · 尚未自测",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                EntryCard(
+                    title = "单词小组" + if (groupCount > 0) " · $groupCount" else "",
+                    subtitle = "自定义分组独立记忆",
+                    icon = Icons.Default.FolderOpen,
+                    container = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenGroups
                 )
             }
+
+            PkEntryCard(onClick = onOpenPk)
+
+            Text("选择词库", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                decks.forEach { deck ->
+                    FilterChip(
+                        selected = selectedDeck?.id == deck.id,
+                        onClick = { onSelectDeck(deck) },
+                        label = { Text("${deck.name} (${deck.words.size})") }
+                    )
+                }
+            }
+
+            Text("选择自测板块", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StudyMode.entries.forEach { item ->
+                    val modeLevels = selectedDeck?.words?.mapNotNull {
+                        progress[progressKey(selectedDeck.id, it.word)]?.levelFor(item)
+                    } ?: emptyList()
+                    ModeCard(
+                        mode = item,
+                        tested = modeLevels.size,
+                        total = total,
+                        average = if (modeLevels.isEmpty()) null else modeLevels.average(),
+                        selected = mode == item,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onSelectMode(item) }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
         }
 
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "记录自测熟练度（1~10 档）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = selfTestEnabled, onCheckedChange = onSelfTestChange)
+                }
+                Button(
+                    onClick = onStartQuiz,
+                    enabled = selfTestEnabled && selectedDeck != null && total > 0,
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Text("开始自测 · ${mode.title}")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntryCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    container: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = container),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.78f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PkEntryCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "记录自测熟练度（1~10 档）",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
+            Icon(
+                Icons.Default.SportsEsports,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp)
             )
-            Switch(checked = selfTestEnabled, onCheckedChange = onSelfTestChange)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "局域网联机 PK",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "同一 Wi-Fi 下创建或加入房间，与好友实时答题对战",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                )
+            }
+            Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
         }
+    }
+}
 
-        Button(
-            onClick = onStartQuiz,
-            enabled = selfTestEnabled && selectedDeck != null && total > 0,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("开始自测 · ${mode.title}")
+@Composable
+private fun ModeCard(
+    mode: StudyMode,
+    tested: Int,
+    total: Int,
+    average: Double?,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            }
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
+            Icon(
+                imageVector = if (mode == StudyMode.RECOGNIZE) Icons.Default.CheckCircle else Icons.Default.Edit,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (mode == StudyMode.RECOGNIZE) "板块一 · 只认识" else "板块二 · 会写",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "已测 $tested / $total 词" +
+                    if (average != null) "\n平均 ${"%.1f".format(average)} / 10" else "\n尚未自测",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

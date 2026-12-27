@@ -78,7 +78,7 @@ fun DailyReviewScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "每日最多 ${EbbinghausScheduler.DAILY_LIMIT} 个 · 按最易遗忘优先 · 每日推送时间 $pushTime",
+                    "每日推送时间 $pushTime · 今日需巩固 ${due.size} 词",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )

@@ -83,6 +83,7 @@ import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
+import com.example.vocabapp.data.LevelSystem
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StatsCalculator
 import com.example.vocabapp.data.StudyMode
@@ -122,6 +123,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var showReciteSetup by remember { mutableStateOf(false) }
     var reciteConfig by remember { mutableStateOf<ReciteConfig?>(null) }
     var showGroupList by remember { mutableStateOf(false) }
+    var showPk by remember { mutableStateOf(false) }
     var selectedGroupId by remember { mutableStateOf<String?>(null) }
     val selectedGroup = viewModel.groups.value.firstOrNull { it.id == selectedGroupId }
     val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
@@ -166,8 +168,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) viewModel.setBackgroundImage(uri)
     }
-    val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) viewModel.setBackgroundMusic(uri)
+    val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) viewModel.addBackgroundMusic(uris)
     }
 
     LaunchedEffect(viewModel.decks.value) {
@@ -188,6 +190,9 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             progress = viewModel.progress.value,
             studyLog = viewModel.studyLog.value
         )
+    }
+    val levelInfo = remember(viewModel.studyLog.value) {
+        LevelSystem.fromStudyLog(viewModel.studyLog.value)
     }
 
     fun startReview(due: List<DueWord>) {
@@ -214,7 +219,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     progress = viewModel.progress.value,
                     onSaveProgress = viewModel::saveProgress,
                     onPlayAudio = ::playWordAudio,
-                    onExit = { activeQuiz = null }
+                    onExit = { activeQuiz = null },
+                    autoPlayAudio = viewModel.appSettings.value.autoPlayWordAudio
                 )
             }
 
@@ -236,7 +242,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                             items = config.words.map { QuizItem(config.deck.id, it) },
                             poolByDeckId = allLearnDecks.associate { it.id to it.words }
                         )
-                    }
+                    },
+                    autoPlayAudio = viewModel.appSettings.value.autoPlayWordAudio
                 )
             }
 
@@ -250,6 +257,12 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     reciteConfig = it
                 },
                 onBack = { showReciteSetup = false }
+            )
+
+            showPk -> PkScreen(
+                levelInfo = levelInfo,
+                decks = allLearnDecks,
+                onBack = { showPk = false }
             )
 
             selectedGroup != null -> {
@@ -399,6 +412,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         onStartRecite = { showReciteSetup = true },
                         groupCount = viewModel.groups.value.size,
                         onOpenGroups = { showGroupList = true },
+                        levelInfo = levelInfo,
+                        onOpenPk = { showPk = true },
                         onGoToDecks = { currentTab = 0 },
                         padding = padding
                     )
@@ -422,6 +437,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
 
                     3 -> StatsScreen(
                         stats = learningStats,
+                        levelInfo = levelInfo,
                         dueCount = dueWords.size,
                         onOpenDueList = { showDueList = true },
                         onGoToStudy = { currentTab = 1 },
@@ -434,9 +450,16 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         onFontScaleChange = viewModel::updateFontScale,
                         onPickImage = { imagePicker.launch(arrayOf("image/*")) },
                         onClearImage = viewModel::clearBackgroundImage,
-                        onPickMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                        onAddMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                        onSelectTrack = viewModel::selectMusic,
+                        onRemoveTrack = { index ->
+                            viewModel.appSettings.value.musicTracks.getOrNull(index)
+                                ?.let { viewModel.removeBackgroundMusic(it.id) }
+                        },
                         onMusicEnabledChange = viewModel::setMusicEnabled,
-                        onClearMusic = viewModel::clearBackgroundMusic,
+                        onMusicPlayModeChange = viewModel::setMusicPlayMode,
+                        onClearAllMusic = viewModel::clearBackgroundMusic,
+                        onAutoPlayAudioChange = viewModel::setAutoPlayWordAudio,
                         padding = padding
                     )
                 }

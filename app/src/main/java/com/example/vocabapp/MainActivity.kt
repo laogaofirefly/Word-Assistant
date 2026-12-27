@@ -27,16 +27,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        viewModel.pauseMusic()
+        viewModel.pauseMusicForBackground()
     }
 
     override fun onResume() {
         super.onResume()
-        viewModel.resumeMusic()
+        viewModel.onAppForeground()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        viewModel.pauseMusic()
+        viewModel.pauseMusicForBackground()
     }
 }

@@ -5,37 +5,59 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
+
+/** 一首已导入到应用私有目录的背景音乐 */
+data class MusicTrack(
+    val id: String,
+    val name: String,
+    val path: String
+)
 
 /** 全局外观与音频设置 */
 data class AppSettings(
     val fontScale: Float = 1.0f,
     val backgroundImagePath: String? = null,
-    val musicPath: String? = null,
+    /** 已复制到应用私有目录的音乐列表，删除手机本地原文件不影响播放 */
+    val musicTracks: List<MusicTrack> = emptyList(),
+    /** 当前播放曲目在列表中的下标 */
+    val musicIndex: Int = 0,
+    /** sequential 顺序播放（播完停止） / loop 列表循环 / single 单曲循环 */
+    val musicPlayMode: String = "loop",
     val musicEnabled: Boolean = false,
     /** 主题模式：system 跟随系统 / light 浅色 / dark 深色 */
-    val themeMode: String = "system"
+    val themeMode: String = "system",
+    /** 进入新题 / 背诵下一个单词时是否自动播放发音 */
+    val autoPlayWordAudio: Boolean = false
 )
 
 class AppPrefsRepository(private val context: Context) {
     private val storeFile: File get() = File(context.filesDir, "app_prefs.json")
     private val imageFile: File get() = File(context.filesDir, "background_image")
-    private val musicFile: File get() = File(context.filesDir, "background_music")
+    private val musicDir: File get() = File(context.filesDir, "music")
 
     suspend fun load(): AppSettings = withContext(Dispatchers.IO) {
         if (!storeFile.exists()) return@withContext AppSettings()
         try {
             val obj = JSONObject(storeFile.readText(Charsets.UTF_8))
+            val tracks = readTracks(obj)
+            val validTracks = tracks.filter { File(it.path).exists() }
+            val mode = obj.optString("musicPlayMode", "loop")
+                .takeIf { it in setOf("sequential", "loop", "single") } ?: "loop"
             AppSettings(
                 fontScale = obj.optDouble("fontScale", 1.0).toFloat().coerceIn(0.8f, 1.4f),
                 backgroundImagePath = obj.optString("backgroundImagePath").takeIf { it.isNotEmpty() }
                     ?.takeIf { File(it).exists() },
-                musicPath = obj.optString("musicPath").takeIf { it.isNotEmpty() }
-                    ?.takeIf { File(it).exists() },
-                musicEnabled = obj.optBoolean("musicEnabled", false),
+                musicTracks = validTracks,
+                musicIndex = obj.optInt("musicIndex", 0).coerceIn(0, (validTracks.size - 1).coerceAtLeast(0)),
+                musicPlayMode = mode,
+                musicEnabled = obj.optBoolean("musicEnabled", false) && validTracks.isNotEmpty(),
                 themeMode = obj.optString("themeMode", "system")
-                    .takeIf { it in setOf("system", "light", "dark") } ?: "system"
+                    .takeIf { it in setOf("system", "light", "dark") } ?: "system",
+                autoPlayWordAudio = obj.optBoolean("autoPlayWordAudio", false)
             )
         } catch (e: Exception) {
             AppSettings()
@@ -43,41 +65,112 @@ class AppPrefsRepository(private val context: Context) {
     }
 
     suspend fun save(settings: AppSettings) = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        settings.musicTracks.forEach { track ->
+            arr.put(
+                JSONObject()
+                    .put("id", track.id)
+                    .put("name", track.name)
+                    .put("path", track.path)
+            )
+        }
         val obj = JSONObject()
             .put("fontScale", settings.fontScale)
             .put("backgroundImagePath", settings.backgroundImagePath ?: "")
-            .put("musicPath", settings.musicPath ?: "")
+            .put("musicTracks", arr)
+            .put("musicIndex", settings.musicIndex)
+            .put("musicPlayMode", settings.musicPlayMode)
             .put("musicEnabled", settings.musicEnabled)
             .put("themeMode", settings.themeMode)
+            .put("autoPlayWordAudio", settings.autoPlayWordAudio)
         val tmp = File(storeFile.parentFile, "app_prefs.json.tmp")
         tmp.writeText(obj.toString(), Charsets.UTF_8)
         if (storeFile.exists()) storeFile.delete()
         tmp.renameTo(storeFile)
     }
 
-    /** 将用户选择的图片复制到私有目录，返回本地路径 */
+    /** 兼容旧版本单曲设置：把 data/musicTracks 与旧 musicPath 一起读出来 */
+    private fun readTracks(obj: JSONObject): List<MusicTrack> {
+        val result = mutableListOf<MusicTrack>()
+        val arr = obj.optJSONArray("musicTracks")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val path = item.optString("path")
+                if (path.isEmpty()) continue
+                result.add(
+                    MusicTrack(
+                        id = item.optString("id").ifEmpty { UUID.randomUUID().toString() },
+                        name = item.optString("name").ifEmpty { File(path).nameWithoutExtension },
+                        path = path
+                    )
+                )
+            }
+        }
+        if (result.isEmpty()) {
+            val legacy = obj.optString("musicPath")
+            if (legacy.isNotEmpty()) {
+                val file = File(legacy)
+                if (file.exists()) {
+                    result.add(
+                        MusicTrack(
+                            id = "legacy",
+                            name = "背景音乐",
+                            path = file.absolutePath
+                        )
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    /** 将用户选择的图片复制到私有目录，返回本地路径（删除相册原图不影响） */
     suspend fun saveImage(uri: Uri): String? = withContext(Dispatchers.IO) {
         deleteImage()
         copyToPrivate(uri, imageFile)?.absolutePath
     }
 
-    /** 将用户选择的音频复制到私有目录，返回本地路径 */
-    suspend fun saveMusic(uri: Uri): String? = withContext(Dispatchers.IO) {
-        val name = queryDisplayName(uri) ?: "music.mp3"
-        val ext = name.substringAfterLast('.', "").lowercase()
-            .takeIf { it.length in 2..5 && it.all { c -> c in 'a'..'z' || c in '0'..'9' } }
+    /**
+     * 将用户选择的一首音频复制到应用私有目录下的 music 文件夹，返回曲目信息。
+     * 每次导入使用唯一文件名，因此可添加多首且互不覆盖。
+     */
+    suspend fun addMusic(uri: Uri): MusicTrack? = withContext(Dispatchers.IO) {
+        val original = queryDisplayName(uri)
+        val baseName = original?.substringBeforeLast('.', original)?.trim().orEmpty()
+        val ext = original?.substringAfterLast('.', "")?.lowercase()
+            ?.takeIf { it.length in 2..5 && it.all { c -> c in 'a'..'z' || c in '0'..'9' } }
             ?: "mp3"
-        val target = File(context.filesDir, "background_music.$ext")
-        backgroundDirFiles().forEach { if (it.name.startsWith("background_music.") && it != target) it.delete() }
-        copyToPrivate(uri, target)?.absolutePath
+        val id = UUID.randomUUID().toString()
+        if (!musicDir.exists()) musicDir.mkdirs()
+        val target = File(musicDir, "$id.$ext")
+        val copied = copyToPrivate(uri, target) ?: return@withContext null
+        MusicTrack(
+            id = id,
+            name = baseName.ifBlank { "未命名音乐" }.take(40),
+            path = copied.absolutePath
+        )
+    }
+
+    /** 删除指定曲目的私有文件（仅允许删除应用私有目录中的音乐文件） */
+    fun deleteMusicFile(path: String) {
+        val file = File(path)
+        val parent = file.parentFile?.canonicalPath
+        val inMusicDir = parent == musicDir.canonicalPath
+        val legacyFile = parent == context.filesDir.canonicalPath && file.name.startsWith("background_music.")
+        if (inMusicDir || legacyFile) {
+            runCatching { file.delete() }
+        }
     }
 
     fun deleteImage() {
         backgroundDirFiles().forEach { if (it.name.startsWith("background_image")) it.delete() }
     }
 
-    fun deleteMusic() {
+    /** 删除全部已导入音乐（含旧版本遗留文件） */
+    fun deleteAllMusic() {
         backgroundDirFiles().forEach { if (it.name.startsWith("background_music.")) it.delete() }
+        musicDir.listFiles()?.forEach { runCatching { it.delete() } }
     }
 
     private fun backgroundDirFiles(): List<File> =

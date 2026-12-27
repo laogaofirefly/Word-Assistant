@@ -12,6 +12,7 @@ import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DeckRepository
 import com.example.vocabapp.data.GroupRepository
 import com.example.vocabapp.data.ImportOutcome
+import com.example.vocabapp.data.LevelSystem
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.ProgressRepository
 import com.example.vocabapp.data.PushSettings
@@ -78,37 +79,96 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         message.value = "已恢复默认背景"
     }
 
-    fun setBackgroundMusic(uri: Uri) = viewModelScope.launch {
-        val path = appPrefsRepository.saveMusic(uri)
-        if (path == null) {
+    fun addBackgroundMusic(uris: List<Uri>) = viewModelScope.launch {
+        if (uris.isEmpty()) return@launch
+        val added = mutableListOf<com.example.vocabapp.data.MusicTrack>()
+        for (uri in uris) {
+            appPrefsRepository.addMusic(uri)?.let { added.add(it) }
+        }
+        if (added.isEmpty()) {
             message.value = "无法读取所选音频"
             return@launch
         }
-        val next = appSettings.value.copy(musicPath = path, musicEnabled = true)
+        val current = appSettings.value
+        val wasEmpty = current.musicTracks.isEmpty()
+        val next = current.copy(
+            musicTracks = current.musicTracks + added,
+            musicIndex = if (wasEmpty) 0 else current.musicIndex.coerceIn(0, current.musicTracks.size - 1),
+            musicEnabled = true
+        )
         saveAppSettings(next)
         applyMusic(next)
-        message.value = "背景音乐已设置并开启"
+        message.value = if (added.size == 1) "已添加音乐「${added.first().name}」" else "已添加 ${added.size} 首音乐并开启播放"
+    }
+
+    fun removeBackgroundMusic(trackId: String) = viewModelScope.launch {
+        val current = appSettings.value
+        val target = current.musicTracks.firstOrNull { it.id == trackId } ?: return@launch
+        val removedIndex = current.musicTracks.indexOf(target)
+        val remaining = current.musicTracks.filterNot { it.id == trackId }
+        appPrefsRepository.deleteMusicFile(target.path)
+        val nextIndex = when {
+            remaining.isEmpty() -> 0
+            removedIndex < current.musicIndex -> current.musicIndex - 1
+            removedIndex == current.musicIndex -> current.musicIndex.coerceAtMost(remaining.size - 1)
+            else -> current.musicIndex
+        }.coerceIn(0, (remaining.size - 1).coerceAtLeast(0))
+        val next = current.copy(
+            musicTracks = remaining,
+            musicIndex = nextIndex,
+            musicEnabled = current.musicEnabled && remaining.isNotEmpty()
+        )
+        saveAppSettings(next)
+        applyMusic(next)
+        message.value = "已移除音乐「${target.name}」"
+    }
+
+    fun selectMusic(index: Int) {
+        val current = appSettings.value
+        if (index !in current.musicTracks.indices) return
+        val next = current.copy(musicIndex = index, musicEnabled = true)
+        saveAppSettings(next)
+        applyMusic(next)
+    }
+
+    fun setMusicPlayMode(mode: String) {
+        if (mode !in setOf("sequential", "loop", "single")) return
+        val next = appSettings.value.copy(musicPlayMode = mode)
+        saveAppSettings(next)
+        applyMusic(next)
     }
 
     fun setMusicEnabled(enabled: Boolean) {
-        val next = appSettings.value.copy(musicEnabled = enabled && appSettings.value.musicPath != null)
+        val next = appSettings.value.copy(
+            musicEnabled = enabled && appSettings.value.musicTracks.isNotEmpty()
+        )
         saveAppSettings(next)
         applyMusic(next)
     }
 
+    fun setAutoPlayWordAudio(enabled: Boolean) {
+        saveAppSettings(appSettings.value.copy(autoPlayWordAudio = enabled))
+    }
+
     fun clearBackgroundMusic() = viewModelScope.launch {
-        appPrefsRepository.deleteMusic()
-        val next = appSettings.value.copy(musicPath = null, musicEnabled = false)
+        appPrefsRepository.deleteAllMusic()
+        val next = appSettings.value.copy(musicTracks = emptyList(), musicIndex = 0, musicEnabled = false)
         saveAppSettings(next)
         BackgroundMusicPlayer.stop()
-        message.value = "已移除背景音乐"
+        message.value = "已清空全部背景音乐"
     }
 
-    fun pauseMusic() = BackgroundMusicPlayer.pause()
+    /** 播放单词发音前临时暂停背景音乐 */
+    fun pauseMusic() = BackgroundMusicPlayer.pauseForWord()
 
-    fun resumeMusic() {
-        if (appSettings.value.musicEnabled) BackgroundMusicPlayer.resume()
-    }
+    /** Activity 进入后台时暂停并停止自动切歌 */
+    fun pauseMusicForBackground() = BackgroundMusicPlayer.pauseForBackground()
+
+    /** 单词发音结束后恢复背景音乐 */
+    fun resumeMusic() = BackgroundMusicPlayer.resumeAfterWord()
+
+    /** Activity 回到前台时恢复背景音乐 */
+    fun onAppForeground() = BackgroundMusicPlayer.resumeFromBackground()
 
     private fun saveAppSettings(settings: AppSettings) = viewModelScope.launch {
         appPrefsRepository.save(settings)
@@ -116,12 +176,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applyMusic(settings: AppSettings = appSettings.value) {
-        val path = settings.musicPath
-        if (settings.musicEnabled && path != null) {
-            BackgroundMusicPlayer.play(path)
-        } else {
-            BackgroundMusicPlayer.stop()
-        }
+        BackgroundMusicPlayer.configure(
+            paths = settings.musicTracks.map { it.path },
+            index = settings.musicIndex,
+            playMode = BackgroundMusicPlayer.PlayMode.fromKey(settings.musicPlayMode),
+            isEnabled = settings.musicEnabled
+        )
     }
 
     fun updatePushSettings(settings: PushSettings) = viewModelScope.launch {
@@ -140,10 +200,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         next[key] = record
         progress.value = next
         progressRepository.save(next)
-        studyLog.value = studyLogRepository.record(
+        val previousLevel = LevelSystem.fromStudyLog(studyLog.value).level
+        val updatedLog = studyLogRepository.record(
             key,
             record.lastTestedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
         )
+        studyLog.value = updatedLog
+        val newLevel = LevelSystem.fromStudyLog(updatedLog).level
+        if (newLevel > previousLevel) {
+            message.value = "升级啦！Lv.$newLevel · ${LevelSystem.titleFor(newLevel)}"
+        }
     }
 
     fun setThemeMode(mode: String) = saveAppSettings(appSettings.value.copy(themeMode = mode))

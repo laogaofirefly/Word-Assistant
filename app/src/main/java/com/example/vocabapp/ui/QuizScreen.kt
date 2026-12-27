@@ -94,7 +94,8 @@ fun QuizScreen(
     progress: Map<String, ProgressRecord>,
     onSaveProgress: (key: String, record: ProgressRecord) -> Unit,
     onPlayAudio: (String) -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    autoPlayAudio: Boolean = false
 ) {
     var restartKey by remember { mutableIntStateOf(0) }
     key(restartKey) {
@@ -104,7 +105,8 @@ fun QuizScreen(
             onSaveProgress = onSaveProgress,
             onPlayAudio = onPlayAudio,
             onExit = onExit,
-            onRestart = { restartKey++ }
+            onRestart = { restartKey++ },
+            autoPlayAudio = autoPlayAudio
         )
     }
 }
@@ -117,7 +119,8 @@ private fun QuizFlow(
     onSaveProgress: (key: String, record: ProgressRecord) -> Unit,
     onPlayAudio: (String) -> Unit,
     onExit: () -> Unit,
-    onRestart: () -> Unit
+    onRestart: () -> Unit,
+    autoPlayAudio: Boolean
 ) {
     val items = config.items
     val words = items.map { it.word }
@@ -134,6 +137,13 @@ private fun QuizFlow(
     LaunchedEffect(index, choiceAnswer?.correct, config.mode) {
         if (config.mode == StudyMode.SPELL && choiceAnswer != null && spellAnswer == null) {
             spellPhaseStart = System.nanoTime()
+        }
+    }
+
+    // 设置中开启「自动播放单词发音」后，每进入一道新题自动朗读一次
+    LaunchedEffect(index, autoPlayAudio) {
+        if (autoPlayAudio && index < words.size) {
+            onPlayAudio(words[index].word)
         }
     }
 
@@ -433,7 +443,7 @@ private fun QuizFlow(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "识别 40% + 拼写 60%；识别错封顶 2 档，拼写错封顶 3 档",
+                            "综合第一步识别与第二步拼写评定",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )

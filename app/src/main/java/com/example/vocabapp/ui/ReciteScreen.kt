@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -45,11 +46,17 @@ fun ReciteScreen(
     config: ReciteConfig,
     onPlayAudio: (String) -> Unit,
     onExit: () -> Unit,
-    onComplete: () -> Unit
+    onComplete: () -> Unit,
+    autoPlayAudio: Boolean = false
 ) {
     val words = config.words
     var index by remember { mutableIntStateOf(0) }
     val current = words.getOrNull(index)
+
+    // 开启「自动播放单词发音」后，切换到新单词时自动朗读
+    LaunchedEffect(index, autoPlayAudio) {
+        if (autoPlayAudio && current != null) onPlayAudio(current.word)
+    }
 
     Scaffold(
         containerColor = Color.Transparent,

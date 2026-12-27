@@ -31,11 +31,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.DeckStat
 import com.example.vocabapp.data.LearningStats
+import com.example.vocabapp.data.LevelInfo
 
-/** 学习统计页：总览、近 7 天学习、熟练度分布、各词库与小组进度 */
+/** 学习统计页：等级、总览、近 7 天学习、熟练度分布、各词库与小组进度 */
 @Composable
 fun StatsScreen(
     stats: LearningStats,
+    levelInfo: LevelInfo,
     dueCount: Int,
     onOpenDueList: () -> Unit,
     onGoToStudy: () -> Unit,
@@ -49,6 +51,7 @@ fun StatsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        LevelCard(info = levelInfo)
         OverviewCard(stats)
         WeeklyCard(stats)
         DistributionCard(stats.distribution)

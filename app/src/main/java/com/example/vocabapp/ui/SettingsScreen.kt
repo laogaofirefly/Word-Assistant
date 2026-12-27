@@ -2,8 +2,11 @@ package com.example.vocabapp.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.TextFields
@@ -25,8 +31,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,9 +49,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.vocabapp.BuildConfig
 import com.example.vocabapp.data.AppSettings
+import com.example.vocabapp.notification.BackgroundMusicPlayer
 
 private data class FontOption(val label: String, val scale: Float)
+
 private val FONT_OPTIONS = listOf(
     FontOption("小", 0.85f),
     FontOption("标准", 1.0f),
@@ -50,6 +62,13 @@ private val FONT_OPTIONS = listOf(
     FontOption("特大", 1.3f)
 )
 
+private val PLAY_MODES = listOf(
+    "sequential" to "顺序播放",
+    "loop" to "列表循环",
+    "single" to "单曲循环"
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -57,9 +76,13 @@ fun SettingsScreen(
     onFontScaleChange: (Float) -> Unit,
     onPickImage: () -> Unit,
     onClearImage: () -> Unit,
-    onPickMusic: () -> Unit,
+    onAddMusic: () -> Unit,
+    onSelectTrack: (Int) -> Unit,
+    onRemoveTrack: (Int) -> Unit,
     onMusicEnabledChange: (Boolean) -> Unit,
-    onClearMusic: () -> Unit,
+    onMusicPlayModeChange: (String) -> Unit,
+    onClearAllMusic: () -> Unit,
+    onAutoPlayAudioChange: (Boolean) -> Unit,
     padding: PaddingValues
 ) {
     val imageThumb = remember(settings.backgroundImagePath) {
@@ -74,16 +97,10 @@ fun SettingsScreen(
             .fillMaxSize()
             .padding(padding)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SettingsSection(icon = Icons.Default.DarkMode, title = "外观主题") {
-            Text(
-                "切换浅色 / 深色界面，跟随系统会随手机设置自动变化。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
+        SettingsSection(icon = Icons.Default.DarkMode, title = "外观与字体") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (mode, label) ->
                     FilterChip(
@@ -93,12 +110,27 @@ fun SettingsScreen(
                     )
                 }
             }
-        }
-
-        SettingsSection(icon = Icons.Default.TextFields, title = "字体大小") {
-            Text("调整全应用文字大小", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(4.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.TextFields,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("字体大小", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "Apple 苹果",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FONT_OPTIONS.forEach { option ->
                     FilterChip(
                         selected = kotlin.math.abs(settings.fontScale - option.scale) < 0.01f,
@@ -107,13 +139,6 @@ fun SettingsScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Apple 苹果 · 预览效果",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
         }
 
         SettingsSection(icon = Icons.Default.Image, title = "背景图片") {
@@ -124,11 +149,24 @@ fun SettingsScreen(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(52.dp)
                             .clip(RoundedCornerShape(8.dp))
                     )
-                    Spacer(Modifier.width(12.dp))
+                } else {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(13.dp)
+                        )
+                    }
                 }
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         if (settings.backgroundImagePath != null) "已设置自定义背景" else "当前为默认背景",
@@ -137,15 +175,17 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "图片保存在本机，自动叠加柔和遮罩",
+                        "图片已复制到应用内部存储，删除手机相册原图不影响使用",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onPickImage, modifier = Modifier.weight(1f)) { Text("选择图片") }
+                FilledTonalButton(onClick = onPickImage, modifier = Modifier.weight(1f)) {
+                    Text(if (settings.backgroundImagePath != null) "更换图片" else "选择图片")
+                }
                 if (settings.backgroundImagePath != null) {
                     TextButton(onClick = onClearImage) { Text("恢复默认") }
                 }
@@ -155,28 +195,162 @@ fun SettingsScreen(
         SettingsSection(icon = Icons.Default.MusicNote, title = "背景音乐") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("循环播放", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(2.dp))
+                    Text("播放背景音乐", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     Text(
-                        if (settings.musicPath == null) "尚未选择音乐文件" else "已选择本机音乐，进入后台自动暂停",
+                        if (settings.musicTracks.isEmpty()) {
+                            "可一次添加多首，文件会复制到应用内部存储"
+                        } else {
+                            "已添加 ${settings.musicTracks.size} 首 · 删除手机原文件不影响播放"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Switch(
-                    checked = settings.musicEnabled && settings.musicPath != null,
+                    checked = settings.musicEnabled && settings.musicTracks.isNotEmpty(),
                     onCheckedChange = onMusicEnabledChange,
-                    enabled = settings.musicPath != null
+                    enabled = settings.musicTracks.isNotEmpty()
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "播放模式",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PLAY_MODES.forEach { (mode, label) ->
+                    FilterChip(
+                        selected = settings.musicPlayMode == mode,
+                        onClick = { onMusicPlayModeChange(mode) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            Text(
+                when (settings.musicPlayMode) {
+                    "sequential" -> "顺序播放：按列表顺序播完即停"
+                    "single" -> "单曲循环：重复播放当前曲目"
+                    else -> "列表循环：播完最后一首后从头继续"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            if (settings.musicTracks.isEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "还没有音乐，点击下方按钮添加（可多选）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    settings.musicTracks.forEachIndexed { index, track ->
+                        val isActive = settings.musicEnabled && index == BackgroundMusicPlayer.activeIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectTrack(index) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    if (isActive) {
+                                        Icon(
+                                            Icons.Default.MusicNote,
+                                            contentDescription = "正在播放",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            "${index + 1}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    track.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    if (isActive) "正在播放 · 点击可重新开始" else "点击切换播放",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onRemoveTrack(index) }) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "移除 ${track.name}",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onPickMusic, modifier = Modifier.weight(1f)) { Text("选择音乐") }
-                if (settings.musicPath != null) {
-                    TextButton(onClick = onClearMusic) { Text("移除") }
+                FilledTonalButton(onClick = onAddMusic, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (settings.musicTracks.isEmpty()) "添加音乐" else "继续添加")
+                }
+                if (settings.musicTracks.isNotEmpty()) {
+                    TextButton(onClick = onClearAllMusic) { Text("清空全部") }
                 }
             }
         }
+
+        SettingsSection(icon = Icons.AutoMirrored.Filled.VolumeUp, title = "单词发音") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("自动播放单词发音", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "进入自测新题或切换到下一个背诵单词时自动朗读（仍可点击喇叭手动播放）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = settings.autoPlayWordAudio,
+                    onCheckedChange = onAutoPlayAudioChange
+                )
+            }
+        }
+
+        Text(
+            "Word Assistant v${BuildConfig.VERSION_NAME} · 词库、背景图、音乐与学习记录均保存在应用内部存储",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        )
     }
 }
 
@@ -202,7 +376,7 @@ private fun SettingsSection(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(14.dp)) {
                 content()
             }
         }
