@@ -89,7 +89,7 @@ fun ReciteSetupScreen(
     val total = deck?.words?.size ?: 0
     val maxCount = total.coerceAtLeast(1)
     val count = countText.toIntOrNull()?.coerceIn(1, maxCount) ?: 10.coerceAtMost(maxCount)
-    val maxStart = (total - count).coerceAtLeast(1)
+    val maxStart = (total - count + 1).coerceAtLeast(1)
     val safeStart = (startText.toIntOrNull() ?: 1).coerceIn(1, maxStart)
 
     val sequentialWords = if (deck != null && total > 0) {
