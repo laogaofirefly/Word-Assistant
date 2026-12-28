@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -50,7 +51,7 @@ import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
-import com.example.vocabapp.data.progressKey
+import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.ui.theme.SectionTitle
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
@@ -70,6 +71,7 @@ fun StudyScreen(
     onSelfTestChange: (Boolean) -> Unit,
     onStartQuiz: () -> Unit,
     onStartRecite: () -> Unit,
+    onOpenFreeBrowse: () -> Unit,
     groupCount: Int,
     onOpenGroups: () -> Unit,
     levelInfo: LevelInfo,
@@ -141,6 +143,7 @@ fun StudyScreen(
 
             PkEntryCard(modifier = Modifier.appear(3), onClick = onOpenPk)
             CheckEntryCard(modifier = Modifier.appear(4), onClick = onOpenCheck)
+            FreeBrowseEntryCard(modifier = Modifier.appear(5), onClick = onOpenFreeBrowse)
 
             val builtInDecks = decks.filter { it.isBuiltIn }
             val importedDecks = decks.filterNot { it.isBuiltIn }
@@ -173,7 +176,7 @@ fun StudyScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StudyMode.entries.forEachIndexed { idx, item ->
                     val modeLevels = selectedDeck?.words?.mapNotNull {
-                        progress[progressKey(selectedDeck.id, it.word)]?.levelFor(item)
+                        progress[progressKeyForDeck(selectedDeck.id, it.word)]?.levelFor(item)
                     } ?: emptyList()
                     ModeCard(
                         mode = item,
@@ -342,6 +345,42 @@ private fun CheckEntryCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onTertiaryContainer
             )
+        }
+    }
+}
+
+@Composable
+private fun FreeBrowseEntryCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(
+        modifier = modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "自由刷词",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "选词库或小组依次浏览释义，不记录熟练度与复习进度",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null)
         }
     }
 }

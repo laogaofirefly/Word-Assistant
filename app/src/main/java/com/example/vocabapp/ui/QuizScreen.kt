@@ -58,7 +58,7 @@ import com.example.vocabapp.data.ProficiencyCalculator
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
-import com.example.vocabapp.data.deckProgressKey
+import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.cardTransition
@@ -162,26 +162,33 @@ private fun QuizFlow(
         val currentWord = currentItem.word
         val elapsedMs = (System.nanoTime() - spellPhaseStart) / 1_000_000L
         val correct = ProficiencyCalculator.isSpellingCorrect(spellInput, currentWord.word)
-        val spellLevel = ProficiencyCalculator.spellLevel(correct, elapsedMs, currentWord.word.length)
+        val key = progressKeyForDeck(currentItem.deckId, currentWord.word)
+        val prev = progress[key] ?: ProgressRecord()
+        val spellStreak = if (correct) prev.spellStreak + 1 else 0
+        val spellLevel = ProficiencyCalculator.spellLevel(
+            correct, elapsedMs, currentWord.word.length, prev.spellLevel, spellStreak
+        )
         val combined = ProficiencyCalculator.combinedLevel(
-            currentChoice.level, spellLevel, currentChoice.correct, correct
+            currentChoice.level, spellLevel, currentChoice.correct, correct, prev.combinedLevel
         )
         spellAnswer = SpellAnswer(correct, elapsedMs, spellLevel, combined)
-        val key = deckProgressKey(currentItem.deckId, currentWord.word)
-        val prev = progress[key] ?: ProgressRecord()
         val now = System.currentTimeMillis()
+        // 板块二在拼写完成后统一计一次复习，避免选择题与拼写题重复推进艾宾浩斯次数
         val nextCount = prev.reviewCount + 1
+        val baseNext = prev.copy(
+            spellLevel = spellLevel,
+            combinedLevel = combined,
+            spellCount = prev.spellCount + 1,
+            spellStreak = spellStreak,
+            reviewCount = nextCount,
+            lastTestedAt = now
+        )
         onSaveProgress(
             key,
-            prev.copy(
-                spellLevel = spellLevel,
-                combinedLevel = combined,
-                spellCount = prev.spellCount + 1,
-                reviewCount = nextCount,
+            baseNext.copy(
                 nextReviewAt = EbbinghausScheduler.nextReviewAt(
-                    minOf(currentChoice.level, combined), nextCount, now
-                ),
-                lastTestedAt = now
+                    baseNext.effectiveLevel() ?: combined, nextCount, now
+                )
             )
         )
         roundResults = roundResults + RoundResult(currentChoice.level, combined)
@@ -312,25 +319,36 @@ private fun QuizFlow(
                         state = OptionVisualState.DEFAULT,
                         onClick = {
                             val elapsedMs = (System.nanoTime() - questionStart) / 1_000_000L
-                            val level = ProficiencyCalculator.recognizeLevel(option.isCorrect, elapsedMs)
-                            choiceAnswer = ChoiceAnswer(optIndex, option.isCorrect, elapsedMs, level)
-                            val key = deckProgressKey(item.deckId, word.word)
+                            val key = progressKeyForDeck(item.deckId, word.word)
                             val prev = progress[key] ?: ProgressRecord()
+                            val recognizeStreak = if (option.isCorrect) prev.recognizeStreak + 1 else 0
+                            val level = ProficiencyCalculator.recognizeLevel(
+                                option.isCorrect, elapsedMs, word.word.length,
+                                prev.recognizeLevel, recognizeStreak
+                            )
+                            choiceAnswer = ChoiceAnswer(optIndex, option.isCorrect, elapsedMs, level)
                             val now = System.currentTimeMillis()
-                            val nextCount = prev.reviewCount + 1
-                            val effective = listOfNotNull(level, prev.combinedLevel).minOrNull() ?: level
-                            onSaveProgress(
-                                key,
-                                prev.copy(
-                                    recognizeLevel = level,
-                                    recognizeCount = prev.recognizeCount + 1,
-                                    reviewCount = nextCount,
-                                    nextReviewAt = EbbinghausScheduler.nextReviewAt(effective, nextCount, now),
-                                    lastTestedAt = now
-                                )
+                            val recognizeNext = prev.copy(
+                                recognizeLevel = level,
+                                recognizeCount = prev.recognizeCount + 1,
+                                recognizeStreak = recognizeStreak,
+                                lastTestedAt = now
                             )
                             if (config.mode == StudyMode.RECOGNIZE) {
+                                val nextCount = prev.reviewCount + 1
+                                val baseNext = recognizeNext.copy(reviewCount = nextCount)
+                                onSaveProgress(
+                                    key,
+                                    baseNext.copy(
+                                        nextReviewAt = EbbinghausScheduler.nextReviewAt(
+                                            baseNext.effectiveLevel() ?: level, nextCount, now
+                                        )
+                                    )
+                                )
                                 roundResults = roundResults + RoundResult(level, null)
+                            } else {
+                                // 板块二：先保存识别档位，复习计次与排期留到拼写提交后统一进行
+                                onSaveProgress(key, recognizeNext)
                             }
                         }
                     )

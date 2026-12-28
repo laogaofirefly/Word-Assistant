@@ -62,8 +62,7 @@ import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
-import com.example.vocabapp.data.deckProgressKey
-import com.example.vocabapp.data.groupDeckId
+import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
@@ -71,7 +70,7 @@ import com.example.vocabapp.ui.theme.pressClickable
 
 private fun groupStats(group: WordGroup, progress: Map<String, ProgressRecord>): Pair<Int, Double> {
     val levels = group.words.mapNotNull { w ->
-        progress[deckProgressKey(groupDeckId(group.id), w.word)]?.effectiveLevel()
+        progress[progressKeyForDeck(group.asDeck().id, w.word)]?.effectiveLevel()
     }
     return levels.size to if (levels.isEmpty()) 0.0 else levels.average()
 }
@@ -268,6 +267,7 @@ fun GroupDetailScreen(
     onRemoveWord: (String) -> Unit,
     onStartRecite: () -> Unit,
     onStartQuiz: () -> Unit,
+    onStartFreeBrowse: () -> Unit,
     onPlayAudio: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -347,13 +347,24 @@ fun GroupDetailScreen(
                                 Text("直接自测")
                             }
                         }
-                        FilledTonalButton(
-                            onClick = { showAdd = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("添加小组单词")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = { showAdd = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("添加单词")
+                            }
+                            FilledTonalButton(
+                                onClick = onStartFreeBrowse,
+                                enabled = group.words.isNotEmpty(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("自由刷词")
+                            }
                         }
                     }
                 }
@@ -427,7 +438,7 @@ fun GroupDetailScreen(
                                 PhoneticRow(word, onPlayAudio)
                                 Spacer(Modifier.width(6.dp))
                                 LevelBadge(
-                                    progress[deckProgressKey(groupDeckId(group.id), word.word)]
+                                    progress[progressKeyForDeck(group.asDeck().id, word.word)]
                                         ?.effectiveLevel()
                                 )
                             }

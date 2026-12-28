@@ -18,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Settings
@@ -49,7 +51,7 @@ import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.Word
-import com.example.vocabapp.data.deckProgressKey
+import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.ui.theme.GlassIconButton
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
@@ -73,6 +75,7 @@ fun HomeScreen(
     onPlayAudio: (String) -> Unit,
     onOpenRecite: () -> Unit,
     onOpenReview: () -> Unit,
+    onOpenFreeBrowse: () -> Unit,
     onOpenDecks: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit
@@ -191,7 +194,7 @@ fun HomeScreen(
                         dailyWords.forEach { item ->
                             DailyWordRow(
                                 word = item.word,
-                                level = progress[deckProgressKey(item.deckId, item.word.word)]?.effectiveLevel(),
+                                level = progress[progressKeyForDeck(item.deckId, item.word.word)]?.effectiveLevel(),
                                 onPlayAudio = onPlayAudio
                             )
                         }
@@ -221,9 +224,51 @@ fun HomeScreen(
                 )
             }
 
+            // 自由刷词：不记录熟练度与复习进度
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressClickable(onClick = onOpenFreeBrowse)
+                    .glassEdge()
+                    .appear(3),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "自由刷词",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "选词库或小组依次看释义 · 不记录熟练度与复习进度",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // 轻量等级进度条
             Card(
-                modifier = Modifier.fillMaxWidth().glassEdge().appear(3),
+                modifier = Modifier.fillMaxWidth().glassEdge().appear(4),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {

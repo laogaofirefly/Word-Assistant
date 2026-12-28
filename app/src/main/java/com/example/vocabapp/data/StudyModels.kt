@@ -19,6 +19,9 @@ data class ProgressRecord(
     val combinedLevel: Int? = null,
     val recognizeCount: Int = 0,
     val spellCount: Int = 0,
+    /** 连续答对次数（答错归零），用于熟练度平滑升档 */
+    val recognizeStreak: Int = 0,
+    val spellStreak: Int = 0,
     val reviewCount: Int = 0,
     val nextReviewAt: Long = 0L,
     val lastTestedAt: Long = 0L
@@ -36,6 +39,20 @@ fun progressKey(deckId: String, word: String): String = "$deckId::${word.trim().
 
 /** 学习进度键：小组使用带 GROUP_DECK_PREFIX 的唯一虚拟词库 ID，与原词库及其他小组完全隔离 */
 fun deckProgressKey(deckId: String, word: String): String = progressKey(deckId, word)
+
+/** 未加入小组、直接从任意词库学习时共用的统一进度池 */
+const val FREE_DECK_ID = "free::"
+
+fun isGroupDeck(deckId: String): Boolean = deckId.startsWith(GROUP_DECK_PREFIX)
+
+/**
+ * 统一的熟练度与复习进度键：
+ * - 单词小组：按 group::<groupId>::word 存储，不同小组之间、小组与词库之间完全隔离；
+ * - 所有未选择小组、直接从词库选词学习的内容：统一落入 free::word 共享进度池，
+ *   同一个词无论在哪个词库学习，熟练度与艾宾浩斯排期都合并在一起。
+ */
+fun progressKeyForDeck(deckId: String, word: String): String =
+    if (isGroupDeck(deckId)) deckProgressKey(deckId, word) else progressKey(FREE_DECK_ID, word)
 
 /** 每日推送设置 */
 data class PushSettings(

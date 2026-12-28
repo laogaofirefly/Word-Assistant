@@ -103,7 +103,7 @@ import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StatsCalculator
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
-import com.example.vocabapp.data.deckProgressKey
+import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
@@ -140,6 +140,8 @@ private sealed interface AppRoute {
     data object DueList : AppRoute
     data object ReciteSetup : AppRoute
     data class Recite(val config: ReciteConfig) : AppRoute
+    data object FreeBrowseSetup : AppRoute
+    data class FreeBrowse(val deck: Deck) : AppRoute
     data class Quiz(val config: QuizConfig) : AppRoute
     data object Pk : AppRoute
     data object Check : AppRoute
@@ -337,6 +339,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 val config = currentRoute.config
                 ReciteScreen(
                     config = config,
+                    reciteProgress = viewModel.reciteProgress.value,
+                    onUpdateReciteCount = viewModel::setReciteCount,
                     onPlayAudio = ::playWordAudio,
                     onExit = ::goBack,
                     onComplete = {
@@ -356,11 +360,30 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 )
             }
 
+            AppRoute.FreeBrowseSetup -> FreeBrowseSetupScreen(
+                decks = viewModel.decks.value,
+                groups = viewModel.groups.value,
+                initialDeck = studyDeck,
+                onStart = { navigateTo(AppRoute.FreeBrowse(it)) },
+                onBack = ::goBack
+            )
+
+            is AppRoute.FreeBrowse -> key(currentRoute.deck.id) {
+                FreeBrowseScreen(
+                    deck = currentRoute.deck,
+                    onPlayAudio = ::playWordAudio,
+                    onBack = ::goBack,
+                    autoPlayAudio = viewModel.appSettings.value.autoPlayWordAudio
+                )
+            }
+
             AppRoute.ReciteSetup -> ReciteSetupScreen(
                 decks = viewModel.decks.value,
                 initialDeck = studyDeck,
                 initialMode = studyMode,
                 defaultCount = viewModel.appSettings.value.defaultReciteCount,
+                reciteProgress = viewModel.reciteProgress.value,
+                onResetRecite = viewModel::resetReciteForDeck,
                 onPlayAudio = ::playWordAudio,
                 onStart = { navigateTo(AppRoute.Recite(it)) },
                 onBack = ::goBack
@@ -397,7 +420,15 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         onAddWords = { viewModel.addWordsToGroup(group.id, it) },
                         onRemoveWord = { viewModel.removeWordFromGroup(group.id, it) },
                         onStartRecite = {
-                            navigateTo(AppRoute.Recite(ReciteConfig(groupDeck, group.words, studyMode)))
+                            val required = com.example.vocabapp.data.ProficiencyCalculator.RECITE_REQUIRED_REMEMBERS
+                            val remaining = group.words.filter {
+                                (viewModel.reciteProgress.value[progressKeyForDeck(groupDeck.id, it.word)] ?: 0) < required
+                            }
+                            navigateTo(
+                                AppRoute.Recite(
+                                    ReciteConfig(groupDeck, remaining.ifEmpty { group.words }, studyMode)
+                                )
+                            )
                         },
                         onStartQuiz = {
                             navigateTo(
@@ -411,6 +442,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                                 )
                             )
                         },
+                        onStartFreeBrowse = { navigateTo(AppRoute.FreeBrowse(groupDeck)) },
                         onPlayAudio = ::playWordAudio,
                         onBack = ::goBack
                     )
@@ -459,6 +491,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 onPlayAudio = ::playWordAudio,
                 onOpenRecite = { navigateTo(AppRoute.Study) },
                 onOpenReview = { navigateTo(AppRoute.Review) },
+                onOpenFreeBrowse = { navigateTo(AppRoute.FreeBrowseSetup) },
                 onOpenDecks = { navigateTo(AppRoute.Decks) },
                 onOpenStats = { navigateTo(AppRoute.Stats) },
                 onOpenSettings = { navigateTo(AppRoute.Settings) }
@@ -505,6 +538,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     onSelfTestChange = { selfTestEnabled = it },
                     onStartQuiz = { studyDeck?.let { navigateTo(AppRoute.Quiz(QuizConfig(it, studyMode))) } },
                     onStartRecite = { navigateTo(AppRoute.ReciteSetup) },
+                    onOpenFreeBrowse = { navigateTo(AppRoute.FreeBrowseSetup) },
                     groupCount = viewModel.groups.value.size,
                     onOpenGroups = { navigateTo(AppRoute.GroupList) },
                     levelInfo = levelInfo,
@@ -975,7 +1009,7 @@ private fun DeckDetailScreen(
                     WordRow(
                         index = index + 1,
                         word = word,
-                        level = progress[deckProgressKey(deck.id, word.word)]?.effectiveLevel(),
+                        level = progress[progressKeyForDeck(deck.id, word.word)]?.effectiveLevel(),
                         onPlayAudio = onPlayAudio,
                         order = index
                     )

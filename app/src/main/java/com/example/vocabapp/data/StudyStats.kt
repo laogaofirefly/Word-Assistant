@@ -143,12 +143,11 @@ object StatsCalculator {
         }
 
         val deckStats = decks.map { deck ->
-            val prefix = "${deck.id}::"
             var tested = 0
             var levelSum = 0.0
             var due = 0
             deck.words.forEach { word ->
-                val record = progress[prefix + word.word.trim().lowercase()]
+                val record = progress[progressKeyForDeck(deck.id, word.word)]
                 val level = record?.effectiveLevel()
                 if (level != null) {
                     tested += 1

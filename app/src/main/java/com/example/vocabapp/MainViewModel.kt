@@ -19,6 +19,7 @@ import com.example.vocabapp.data.LevelSystem
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.ProgressRepository
 import com.example.vocabapp.data.PushSettings
+import com.example.vocabapp.data.ReciteRepository
 import com.example.vocabapp.data.SettingsRepository
 import com.example.vocabapp.data.StudyLogRepository
 import com.example.vocabapp.data.StudyMode
@@ -26,6 +27,7 @@ import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
 import com.example.vocabapp.data.deckProgressKey
 import com.example.vocabapp.data.groupDeckId
+import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.pk.PkManager
@@ -37,6 +39,7 @@ import kotlinx.coroutines.withContext
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = DeckRepository(application)
     private val progressRepository = ProgressRepository(application)
+    private val reciteRepository = ReciteRepository(application)
     private val settingsRepository = SettingsRepository(application)
     private val appPrefsRepository = AppPrefsRepository(application)
     private val groupRepository = GroupRepository(application)
@@ -71,6 +74,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** 每个小组对应一个独立虚拟词库，使小组的熟练度、干扰项与复习排期互不干扰 */
     val groupDecks: List<Deck> get() = groups.value.map { it.asDeck() }
     val progress = mutableStateOf<Map<String, ProgressRecord>>(emptyMap())
+    /** 背诵巩固进度：进度键 -> 已连续记住次数（3 次为完成） */
+    val reciteProgress = mutableStateOf<Map<String, Int>>(emptyMap())
     val pushSettings = mutableStateOf(PushSettings())
     val appSettings = mutableStateOf(AppSettings())
     val message = mutableStateOf<String?>(null)
@@ -85,6 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val decksJob = async { reloadDecks() }
         val groupsJob = async { reloadGroups() }
         val progressJob = async(Dispatchers.IO) { progressRepository.load() }
+        val reciteJob = async(Dispatchers.IO) { reciteRepository.load() }
         val studyLogJob = async(Dispatchers.IO) { studyLogRepository.load() }
         val checkHistoryJob = async(Dispatchers.IO) { checkHistoryRepository.load() }
         val pushJob = async(Dispatchers.IO) { settingsRepository.load() }
@@ -92,6 +98,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         appSettings.value = appPrefsJob.await()
         progress.value = progressJob.await()
+        reciteProgress.value = reciteJob.await()
         studyLog.value = studyLogJob.await()
         pushSettings.value = pushJob.await()
         checkHistory.value = checkHistoryJob.await()
@@ -263,6 +270,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** 更新某词在背诵巩固阶段的连续记住次数（3 次完成） */
+    fun setReciteCount(key: String, count: Int) = viewModelScope.launch {
+        reciteProgress.value = reciteRepository.setCount(key, count)
+    }
+
+    /** 重置指定词库（或小组）内单词的背诵完成记录 */
+    fun resetReciteForDeck(deck: Deck) = viewModelScope.launch {
+        val keys = deck.words.map { progressKeyForDeck(deck.id, it.word) }
+        reciteProgress.value = reciteRepository.resetKeys(keys)
+        message.value = "已重置「${deck.name}」的背诵完成记录"
+    }
+
     fun setThemeMode(mode: String) = saveAppSettings(appSettings.value.copy(themeMode = mode))
 
     fun importFile(uri: Uri) = viewModelScope.launch {
@@ -334,6 +353,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             progress.value = nextProgress
             progressRepository.save(nextProgress)
         }
+        val removedReciteKeys = reciteProgress.value.keys.filter { it.startsWith(prefix) }
+        if (removedReciteKeys.isNotEmpty()) {
+            reciteProgress.value = reciteProgress.value - removedReciteKeys
+            viewModelScope.launch { reciteRepository.resetKeys(removedReciteKeys) }
+        }
         message.value = "已删除小组「${target.name}」"
     }
 
@@ -372,14 +396,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             progress.value = nextProgress
             progressRepository.save(nextProgress)
         }
+        if (progressKey in reciteProgress.value) {
+            reciteProgress.value = reciteProgress.value - progressKey
+            viewModelScope.launch { reciteRepository.resetKeys(listOf(progressKey)) }
+        }
         message.value = "已从小组移除 $word"
     }
 
     fun deleteDeck(id: String) = viewModelScope.launch {
         decks.value = repository.deleteDeck(id)
-        val nextProgress = progress.value.filterNot { it.key.startsWith("$id::") }
-        progress.value = nextProgress
-        progressRepository.save(nextProgress)
+        // 直接学习词库的进度统一保存在共享池中，不随单个词库删除而清空；
+        // 小组进度按 group::<id>:: 隔离，由 deleteGroup 单独清理。
         message.value = "已删除词库"
     }
 
