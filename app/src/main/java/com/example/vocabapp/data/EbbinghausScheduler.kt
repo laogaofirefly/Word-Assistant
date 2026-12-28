@@ -83,9 +83,13 @@ object EbbinghausScheduler {
         limit: Int = DAILY_LIMIT
     ): List<DueWord> {
         val result = mutableListOf<DueWord>()
+        // 自由词库的进度按单词合并，同一个词可能出现在多个词库，按进度键去重避免重复推送
+        val seen = mutableSetOf<String>()
         decks.forEach { deck ->
             deck.words.forEach wordLoop@{ word ->
-                val record = progress[progressKeyForDeck(deck.id, word.word)] ?: return@wordLoop
+                val key = progressKeyForDeck(deck.id, word.word)
+                if (!seen.add(key)) return@wordLoop
+                val record = progress[key] ?: return@wordLoop
                 val level = record.effectiveLevel() ?: return@wordLoop
                 if (!isDue(record, now)) return@wordLoop
                 result.add(
