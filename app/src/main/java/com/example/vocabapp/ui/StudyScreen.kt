@@ -109,8 +109,8 @@ fun StudyScreen(
                 StudyMode.entries.forEachIndexed { idx, m ->
                     val level = rec.levelFor(m)
                     if (level != null) {
-                        counts[idx]++
-                        sums[idx] += level
+                        counts[idx] = counts[idx] + 1
+                        sums[idx] = sums[idx] + level.toDouble()
                     }
                 }
             }
