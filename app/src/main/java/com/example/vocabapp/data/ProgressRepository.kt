@@ -34,10 +34,53 @@ class ProgressRepository(private val context: Context) {
                     lastTestedAt = obj.optLong("lastTestedAt", 0L)
                 )
             }
-            result
+            val migrated = migrateLegacyKeys(result)
+            if (migrated.keys != result.keys) save(migrated)
+            migrated
         } catch (e: Exception) {
             emptyMap()
         }
+    }
+
+    /**
+     * 兼容旧版本按词库 ID 分散保存的进度：
+     * 小组记录保持 group::<id>::word 隔离，其余词库记录统一合并至 free::word 共享池。
+     */
+    private fun migrateLegacyKeys(
+        raw: Map<String, ProgressRecord>
+    ): Map<String, ProgressRecord> {
+        val result = LinkedHashMap<String, ProgressRecord>()
+        raw.forEach { (key, record) ->
+            val word = key.substringAfterLast("::", "")
+            val normalized = when {
+                key.startsWith(GROUP_DECK_PREFIX) || key.startsWith(FREE_DECK_ID) -> key
+                word.isNotBlank() && word != key -> progressKey(FREE_DECK_ID, word)
+                else -> key
+            }
+            val existing = result[normalized]
+            result[normalized] = if (existing == null) record else mergeRecords(existing, record)
+        }
+        return result
+    }
+
+    private fun mergeRecords(a: ProgressRecord, b: ProgressRecord): ProgressRecord {
+        val recent = if (b.lastTestedAt >= a.lastTestedAt) b else a
+        val reviewTimes = listOfNotNull(
+            a.nextReviewAt.takeIf { it > 0L },
+            b.nextReviewAt.takeIf { it > 0L }
+        )
+        return recent.copy(
+            recognizeLevel = maxOf(a.recognizeLevel ?: 0, b.recognizeLevel ?: 0).takeIf { it > 0 },
+            spellLevel = maxOf(a.spellLevel ?: 0, b.spellLevel ?: 0).takeIf { it > 0 },
+            combinedLevel = maxOf(a.combinedLevel ?: 0, b.combinedLevel ?: 0).takeIf { it > 0 },
+            recognizeCount = a.recognizeCount + b.recognizeCount,
+            spellCount = a.spellCount + b.spellCount,
+            recognizeStreak = maxOf(a.recognizeStreak, b.recognizeStreak),
+            spellStreak = maxOf(a.spellStreak, b.spellStreak),
+            reviewCount = a.reviewCount + b.reviewCount,
+            nextReviewAt = reviewTimes.minOrNull() ?: 0L,
+            lastTestedAt = maxOf(a.lastTestedAt, b.lastTestedAt)
+        )
     }
 
     suspend fun save(records: Map<String, ProgressRecord>) = withContext(Dispatchers.IO) {
