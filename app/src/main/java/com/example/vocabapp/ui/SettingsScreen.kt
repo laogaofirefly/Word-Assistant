@@ -24,10 +24,12 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.BuildConfig
 import com.example.vocabapp.data.AppSettings
+import com.example.vocabapp.data.MusicTrack
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.ui.theme.appear
@@ -87,6 +90,7 @@ fun SettingsScreen(
     onClearImage: () -> Unit,
     onAddMusic: () -> Unit,
     onSelectTrack: (Int) -> Unit,
+    onRenameTrack: (String, String) -> Unit,
     onRemoveTrack: (Int) -> Unit,
     onMusicEnabledChange: (Boolean) -> Unit,
     onMusicPlayModeChange: (String) -> Unit,
@@ -105,6 +109,7 @@ fun SettingsScreen(
             }.getOrNull()
         }
     }
+    var renameTarget by remember { mutableStateOf<MusicTrack?>(null) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -137,7 +142,7 @@ fun SettingsScreen(
                 Text("字体大小", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "Apple 苹果",
+                    "Plus Jakarta Sans",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -188,7 +193,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "图片已复制到应用内部存储，删除手机相册原图不影响使用",
+                        "已保存在应用内部，删除相册原图不影响使用",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -251,20 +256,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(6.dp))
-            if (settings.musicTracks.isEmpty()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        "还没有音乐，点击下方按钮添加（可多选）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
-                    )
-                }
-            } else {
+            if (settings.musicTracks.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     settings.musicTracks.forEachIndexed { index, track ->
                         val isActive = settings.musicEnabled && index == BackgroundMusicPlayer.activeIndex
@@ -316,6 +308,13 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            IconButton(onClick = { renameTarget = track }) {
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "重命名 ${track.name}",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             IconButton(onClick = { onRemoveTrack(index) }) {
                                 Icon(
                                     Icons.Default.Delete,
@@ -332,7 +331,7 @@ fun SettingsScreen(
                 FilledTonalButton(onClick = onAddMusic, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (settings.musicTracks.isEmpty()) "添加音乐" else "继续添加")
+                    Text(if (settings.musicTracks.isEmpty()) "添加音乐（可多选）" else "继续添加")
                 }
                 if (settings.musicTracks.isNotEmpty()) {
                     TextButton(onClick = onClearAllMusic) { Text("清空全部") }
@@ -424,6 +423,33 @@ fun SettingsScreen(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        )
+    }
+
+    renameTarget?.let { target ->
+        var name by remember(target.id) { mutableStateOf(target.name) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("重命名音乐") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(60) },
+                    label = { Text("曲目名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRenameTrack(target.id, name)
+                        renameTarget = null
+                    },
+                    enabled = name.isNotBlank()
+                ) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("取消") } }
         )
     }
 }

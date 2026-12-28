@@ -98,15 +98,19 @@ fun DailyReviewScreen(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onOpenDueList, modifier = Modifier.fillMaxWidth()) {
-                    Text("查看待巩固清单（${due.size} 词）")
-                }
                 if (due.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    FilledTonalButton(
-                        onClick = { onStartReview(due) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("直接开始今日巩固") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { onStartReview(due) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("开始今日巩固") }
+                        Spacer(Modifier.width(8.dp))
+                        FilledTonalButton(onClick = onOpenDueList) { Text("查看清单") }
+                    }
+                } else {
+                    FilledTonalButton(onClick = onOpenDueList, modifier = Modifier.fillMaxWidth()) {
+                        Text("查看待巩固清单")
+                    }
                 }
             }
         }

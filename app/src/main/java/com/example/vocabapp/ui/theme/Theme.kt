@@ -2,6 +2,11 @@ package com.example.vocabapp.ui.theme
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -58,10 +62,10 @@ private val AppFontFamily = FontFamily(
 
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(30.dp)
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 /** 半透明白/蓝紫磨砂面板，让圆角卡片呈现玻璃质感且保持清晰对比度 */
@@ -176,11 +180,11 @@ fun Modifier.glassEdge(
 ): Modifier {
     val dark = LocalAppDarkTheme.current
     val topAlpha = if (dark) {
-        if (emphasized) 0.58f else 0.32f
+        if (emphasized) 0.50f else 0.26f
     } else {
-        if (emphasized) 0.98f else 0.88f
+        if (emphasized) 0.90f else 0.76f
     }
-    val bottomAlpha = if (dark) 0.10f else 0.24f
+    val bottomAlpha = if (dark) 0.08f else 0.18f
     return border(
         width = 1.dp,
         brush = Brush.verticalGradient(
@@ -218,8 +222,26 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(backgroundPath, bounds)
-                val sample = maxOf(1, kotlin.math.ceil(maxOf(bounds.outWidth, bounds.outHeight) / 1600.0).toInt())
-                BitmapFactory.decodeFile(backgroundPath, BitmapFactory.Options().apply { inSampleSize = sample })
+                // 背景仅作模糊底图，按较小分辨率解码并在后台一次性预模糊，避免每帧 GPU 实时模糊
+                val sample = maxOf(1, kotlin.math.ceil(maxOf(bounds.outWidth, bounds.outHeight) / 720.0).toInt())
+                val raw = BitmapFactory.decodeFile(
+                    backgroundPath,
+                    BitmapFactory.Options().apply { inSampleSize = sample }
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val out = Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(out)
+                    val paint = Paint().apply {
+                        renderEffect = RenderEffect.createBlurEffect(
+                            10f, 10f, Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawBitmap(raw, 0f, 0f, paint)
+                    raw.recycle()
+                    out
+                } else {
+                    raw
+                }
             }.getOrNull()
         }
     }
@@ -254,7 +276,6 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(scaleX = 1.06f, scaleY = 1.06f)
-                    .blur(18.dp)
             )
             Box(
                 Modifier.fillMaxSize().background(

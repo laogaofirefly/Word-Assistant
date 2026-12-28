@@ -69,8 +69,9 @@ import com.example.vocabapp.ui.theme.glassEdge
 import com.example.vocabapp.ui.theme.pressClickable
 
 private fun groupStats(group: WordGroup, progress: Map<String, ProgressRecord>): Pair<Int, Double> {
+    val deckId = group.asDeck().id
     val levels = group.words.mapNotNull { w ->
-        progress[progressKeyForDeck(group.asDeck().id, w.word)]?.effectiveLevel()
+        progress[progressKeyForDeck(deckId, w.word)]?.effectiveLevel()
     }
     return levels.size to if (levels.isEmpty()) 0.0 else levels.average()
 }
@@ -114,33 +115,10 @@ fun GroupListScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge().appear(0),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            "小组独立记忆",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "每个小组独立记录熟练度、自测题库与复习排期，小组之间互不干扰。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
-
             if (groups.isEmpty()) {
                 item {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 64.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
@@ -153,13 +131,11 @@ fun GroupListScreen(
                         Text("还没有单词小组", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "新建一个小组，把要一起记忆的单词放进来。",
+                            "点击右上角「新建」创建小组，各组进度独立记录。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = { showCreate = true }) { Text("新建小组") }
                     }
                 }
             }
@@ -290,8 +266,18 @@ fun GroupDetailScreen(
         topBar = {
             AppTopBar(
                 title = group.name,
-                subtitle = "${group.words.size} 个单词 · 小组进度独立统计",
-                onBack = onBack
+                subtitle = "${group.words.size} 个单词 · 进度独立统计",
+                onBack = onBack,
+                actions = {
+                    TextButton(onClick = { showAdd = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("添加")
+                    }
+                    IconButton(onClick = onStartFreeBrowse, enabled = group.words.isNotEmpty()) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "自由刷词")
+                    }
+                }
             )
         }
     ) { padding ->
@@ -313,17 +299,12 @@ fun GroupDetailScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Text(
-                            "本小组独立统计熟练度与复习排期，选择题干扰项仅来自本组单词。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StudyMode.entries.forEach { mode ->
                                 FilterChip(
                                     selected = studyMode == mode,
                                     onClick = { onStudyModeChange(mode) },
-                                    label = { Text(if (mode == StudyMode.RECOGNIZE) "板块一 · 只认识" else "板块二 · 会写") }
+                                    label = { Text(if (mode == StudyMode.RECOGNIZE) "只认识" else "会写") }
                                 )
                             }
                         }
@@ -345,25 +326,6 @@ fun GroupDetailScreen(
                                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("直接自测")
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(
-                                onClick = { showAdd = true },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("添加单词")
-                            }
-                            FilledTonalButton(
-                                onClick = onStartFreeBrowse,
-                                enabled = group.words.isNotEmpty(),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("自由刷词")
                             }
                         }
                     }
@@ -393,7 +355,7 @@ fun GroupDetailScreen(
             if (group.words.isEmpty()) {
                 item {
                     Text(
-                        "小组还是空的，点击「添加小组单词」从词库勾选或手动录入。",
+                        "小组还是空的，点击右上角「添加」从词库勾选或手动录入。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

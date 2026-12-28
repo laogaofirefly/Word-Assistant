@@ -132,8 +132,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addBackgroundMusic(uris: List<Uri>) = viewModelScope.launch {
         if (uris.isEmpty()) return@launch
         val added = mutableListOf<com.example.vocabapp.data.MusicTrack>()
+        val usedNames = appSettings.value.musicTracks.map { it.name }.toMutableSet()
         for (uri in uris) {
-            appPrefsRepository.addMusic(uri)?.let { added.add(it) }
+            appPrefsRepository.addMusic(uri, usedNames)?.let { track ->
+                added.add(track)
+                usedNames.add(track.name)
+            }
         }
         if (added.isEmpty()) {
             message.value = "无法读取所选音频"
@@ -171,6 +175,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveAppSettings(next)
         applyMusic(next)
         message.value = "已移除音乐「${target.name}」"
+    }
+
+    fun renameBackgroundMusic(trackId: String, name: String) {
+        val clean = name.trim().take(60)
+        if (clean.isBlank()) return
+        val current = appSettings.value
+        val next = current.copy(
+            musicTracks = current.musicTracks.map {
+                if (it.id == trackId) it.copy(name = clean) else it
+            }
+        )
+        if (next.musicTracks == current.musicTracks) return
+        saveAppSettings(next)
+        message.value = "已重命名为「$clean」"
     }
 
     fun selectMusic(index: Int) {

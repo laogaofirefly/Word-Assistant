@@ -144,19 +144,34 @@ class AppPrefsRepository(private val context: Context) {
      * 将用户选择的一首音频复制到应用私有目录下的 music 文件夹，返回曲目信息。
      * 每次导入使用唯一文件名，因此可添加多首且互不覆盖。
      */
-    suspend fun addMusic(uri: Uri): MusicTrack? = withContext(Dispatchers.IO) {
-        val original = queryDisplayName(uri)
-        val baseName = original?.substringBeforeLast('.', original)?.trim().orEmpty()
-        val ext = original?.substringAfterLast('.', "")?.lowercase()
-            ?.takeIf { it.length in 2..5 && it.all { c -> c in 'a'..'z' || c in '0'..'9' } }
+    suspend fun addMusic(uri: Uri, existingNames: Set<String>? = null): MusicTrack? = withContext(Dispatchers.IO) {
+        val original = queryDisplayName(uri) ?: fileNameFromUri(uri)
+        val cleanName = original?.substringBeforeLast('.', original)
+            ?.replace('\\', '/')
+            ?.substringAfterLast('/')
+            ?.trim()
+            ?.filter { it != '\n' && it != '\r' && it != '\t' }
+            .orEmpty()
+        val ext = original?.substringAfterLast('.', "")
+            ?.substringAfterLast('/')
+            ?.lowercase()
+            ?.takeIf { it.length in 2..6 && it.all { c -> c in 'a'..'z' || c in '0'..'9' } }
             ?: "mp3"
+        val baseName = cleanName.ifBlank { "未命名音乐" }.take(60)
+        val existing = existingNames ?: load().musicTracks.map { it.name }.toSet()
+        var displayName = baseName
+        var suffix = 2
+        while (displayName in existing) {
+            displayName = "$baseName ($suffix)"
+            suffix++
+        }
         val id = UUID.randomUUID().toString()
         if (!musicDir.exists()) musicDir.mkdirs()
         val target = File(musicDir, "$id.$ext")
         val copied = copyToPrivate(uri, target) ?: return@withContext null
         MusicTrack(
             id = id,
-            name = baseName.ifBlank { "未命名音乐" }.take(40),
+            name = displayName,
             path = copied.absolutePath
         )
     }
@@ -209,10 +224,15 @@ class AppPrefsRepository(private val context: Context) {
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) cursor.getString(idx) else null
+                if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
             } else null
         }
     } catch (e: Exception) {
         null
     }
+
+    /** 部分文件选择器不提供 DISPLAY_NAME，回退从 Uri 路径提取原始文件名 */
+    private fun fileNameFromUri(uri: Uri): String? =
+        uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: uri.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
 }

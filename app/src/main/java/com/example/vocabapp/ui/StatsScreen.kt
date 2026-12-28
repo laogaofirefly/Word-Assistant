@@ -3,7 +3,6 @@ package com.example.vocabapp.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,12 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,9 +40,6 @@ import com.example.vocabapp.ui.theme.glassEdge
 fun StatsScreen(
     stats: LearningStats,
     levelInfo: LevelInfo,
-    dueCount: Int,
-    onOpenDueList: () -> Unit,
-    onGoToStudy: () -> Unit,
     padding: PaddingValues
 ) {
     Column(
@@ -55,25 +48,13 @@ fun StatsScreen(
             .padding(padding)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(Modifier.appear(0)) { LevelCard(info = levelInfo) }
         OverviewCard(stats)
         WeeklyCard(stats)
         DistributionCard(stats.distribution)
         ProgressCard(stats.deckStats)
-
-        Row(
-            modifier = Modifier.appear(4),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            FilledTonalButton(onClick = onGoToStudy, modifier = Modifier.weight(1f)) {
-                Text("去背单词")
-            }
-            Button(onClick = onOpenDueList, modifier = Modifier.weight(1f)) {
-                Text(if (dueCount > 0) "今日巩固 $dueCount 词" else "今日巩固")
-            }
-        }
         Spacer(Modifier.height(8.dp))
     }
 }

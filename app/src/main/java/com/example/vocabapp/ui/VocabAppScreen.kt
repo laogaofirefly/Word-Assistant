@@ -257,6 +257,35 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         if (uris.isNotEmpty()) viewModel.addBackgroundMusic(uris)
     }
 
+    val poolByDeckId = remember(allLearnDecks) {
+        allLearnDecks.associate { it.id to it.words }
+    }
+    val todayKey = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
+    val dailyWords by produceState(emptyList<Word>(), viewModel.decks.value, todayKey) {
+        val decksSnapshot = viewModel.decks.value
+        value = withContext(Dispatchers.Default) {
+            val seen = HashSet<String>()
+            val pool = ArrayList<Word>()
+            decksSnapshot.forEach { deck ->
+                deck.words.forEach { word ->
+                    val key = word.word.trim().lowercase()
+                    if (key.isNotEmpty() && seen.add(key)) pool.add(word)
+                }
+            }
+            if (pool.isEmpty()) {
+                emptyList()
+            } else {
+                val random = kotlin.random.Random(todayKey.toIntOrNull()?.toLong() ?: 0L)
+                val indices = HashSet<Int>()
+                val picked = ArrayList<Word>(5)
+                while (picked.size < 5 && indices.size < pool.size) {
+                    val idx = random.nextInt(pool.size)
+                    if (indices.add(idx)) picked.add(pool[idx])
+                }
+                picked
+            }
+        }
+    }
     val dueWords by produceState(emptyList<DueWord>(), allLearnDecks, viewModel.progress.value) {
         value = withContext(Dispatchers.Default) {
             EbbinghausScheduler.dueWords(allLearnDecks, viewModel.progress.value)
@@ -291,7 +320,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     deck = due.first().deck,
                     mode = reviewMode,
                     items = due.map { QuizItem(it.deck.id, it.word) },
-                    poolByDeckId = allLearnDecks.associate { it.id to it.words }
+                    poolByDeckId = poolByDeckId
                 )
             )
         )
@@ -353,7 +382,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                                     deck = config.deck,
                                     mode = config.quizMode,
                                     items = config.words.map { QuizItem(config.deck.id, it) },
-                                    poolByDeckId = allLearnDecks.associate { it.id to it.words }
+                                    poolByDeckId = poolByDeckId
                                 )
                             )
                         )
@@ -485,18 +514,20 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             }
 
             AppRoute.Home -> HomeScreen(
-                decks = viewModel.decks.value,
-                progress = viewModel.progress.value,
+                dailyWords = dailyWords,
                 dueCount = dueWords.size,
                 levelInfo = levelInfo,
                 snackbarHostState = snackbarHostState,
                 onPlayAudio = ::playWordAudio,
                 onOpenRecite = { navigateTo(AppRoute.Study) },
                 onOpenReview = { navigateTo(AppRoute.Review) },
-                onOpenFreeBrowse = { navigateTo(AppRoute.FreeBrowseSetup) },
                 onOpenDecks = { navigateTo(AppRoute.Decks) },
                 onOpenStats = { navigateTo(AppRoute.Stats) },
-                onOpenSettings = { navigateTo(AppRoute.Settings) }
+                onOpenSettings = { navigateTo(AppRoute.Settings) },
+                onOpenGroups = { navigateTo(AppRoute.GroupList) },
+                onOpenFreeBrowse = { navigateTo(AppRoute.FreeBrowseSetup) },
+                onOpenPk = { navigateTo(AppRoute.Pk) },
+                onOpenCheck = { navigateTo(AppRoute.Check) }
             )
 
             AppRoute.Decks -> MainScaffold(
@@ -518,7 +549,6 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 DeckListScreen(
                     decks = viewModel.decks.value,
                     padding = padding,
-                    onUploadClick = { showImportDialog = true },
                     onDeckClick = { navigateTo(AppRoute.DeckDetail(it.id)) },
                     onDeleteClick = { deckToDelete = it }
                 )
@@ -538,14 +568,10 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     progress = viewModel.progress.value,
                     selfTestEnabled = selfTestEnabled,
                     onSelfTestChange = { selfTestEnabled = it },
-                    onStartQuiz = { studyDeck?.let { navigateTo(AppRoute.Quiz(QuizConfig(it, studyMode))) } },
+                    onStartQuiz = { studyDeck?.let { navigateTo(AppRoute.Quiz(QuizConfig(it, studyMode, poolByDeckId = poolByDeckId))) } },
                     onStartRecite = { navigateTo(AppRoute.ReciteSetup) },
-                    onOpenFreeBrowse = { navigateTo(AppRoute.FreeBrowseSetup) },
                     groupCount = viewModel.groups.value.size,
                     onOpenGroups = { navigateTo(AppRoute.GroupList) },
-                    levelInfo = levelInfo,
-                    onOpenPk = { navigateTo(AppRoute.Pk) },
-                    onOpenCheck = { navigateTo(AppRoute.Check) },
                     onGoToDecks = { navigateTo(AppRoute.Decks) },
                     padding = padding
                 )
@@ -582,9 +608,6 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 StatsScreen(
                     stats = learningStats,
                     levelInfo = levelInfo,
-                    dueCount = dueWords.size,
-                    onOpenDueList = { navigateTo(AppRoute.DueList) },
-                    onGoToStudy = { navigateTo(AppRoute.Study) },
                     padding = padding
                 )
             }
@@ -602,6 +625,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     onClearImage = viewModel::clearBackgroundImage,
                     onAddMusic = { musicPicker.launch(arrayOf("audio/*")) },
                     onSelectTrack = viewModel::selectMusic,
+                    onRenameTrack = viewModel::renameBackgroundMusic,
                     onRemoveTrack = { index ->
                         viewModel.appSettings.value.musicTracks.getOrNull(index)
                             ?.let { viewModel.removeBackgroundMusic(it.id) }
@@ -693,14 +717,13 @@ private fun MainScaffold(
 private fun DeckListScreen(
     decks: List<Deck>,
     padding: PaddingValues,
-    onUploadClick: () -> Unit,
     onDeckClick: (Deck) -> Unit,
     onDeleteClick: (Deck) -> Unit
 ) {
     val builtIn = remember(decks) { decks.filter { it.isBuiltIn } }
     val imported = remember(decks) { decks.filterNot { it.isBuiltIn } }
     if (builtIn.isEmpty() && imported.isEmpty()) {
-        EmptyDecksState(padding, onUploadClick)
+        EmptyDecksState(padding)
         return
     }
     LazyColumn(
@@ -720,27 +743,12 @@ private fun DeckListScreen(
         }
         if (imported.isEmpty()) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge().appear(builtIn.size.coerceAtMost(4)),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            "还没有导入词库",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FilledTonalButton(onClick = onUploadClick) {
-                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("上传单词库")
-                        }
-                    }
-                }
+                Text(
+                    "还没有导入词库 · 点击右上角「上传词库」添加",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)
+                )
             }
         } else {
             itemsIndexed(imported, key = { _, deck -> deck.id }) { idx, deck ->
@@ -785,6 +793,7 @@ private fun DeckCard(
     onClick: (Deck) -> Unit,
     onDelete: (Deck) -> Unit
 ) {
+    val timeLabel = remember(deck.createdAt) { formatTime(deck.createdAt) }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -822,7 +831,7 @@ private fun DeckCard(
                     buildString {
                         append("${deck.words.size} 个单词")
                         if (deck.subtitle != null) append(" · ${deck.subtitle}")
-                        else append(" · ${formatTime(deck.createdAt)}")
+                        else append(" · $timeLabel")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -838,7 +847,7 @@ private fun DeckCard(
 }
 
 @Composable
-private fun EmptyDecksState(padding: PaddingValues, onUploadClick: () -> Unit) {
+private fun EmptyDecksState(padding: PaddingValues) {
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -854,17 +863,11 @@ private fun EmptyDecksState(padding: PaddingValues, onUploadClick: () -> Unit) {
         Text("还没有词库", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "支持 CSV / TSV / TXT / JSON / Markdown / HTML / XML / Excel(.xlsx)，导入后自动保存在本机。",
+            "支持 CSV / TSV / TXT / JSON / Markdown / HTML / XML / Excel(.xlsx)，点击右上角「上传词库」导入并保存在本机。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onUploadClick) {
-            Icon(Icons.Default.FileUpload, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("上传单词库")
-        }
     }
 }
 
@@ -1007,13 +1010,12 @@ private fun DeckDetailScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                itemsIndexed(filtered) { index, word ->
+                itemsIndexed(filtered, key = { _, word -> word.word }) { index, word ->
                     WordRow(
                         index = index + 1,
                         word = word,
                         level = progress[progressKeyForDeck(deck.id, word.word)]?.effectiveLevel(),
-                        onPlayAudio = onPlayAudio,
-                        order = index
+                        onPlayAudio = onPlayAudio
                     )
                 }
             }
@@ -1026,15 +1028,13 @@ private fun WordRow(
     index: Int,
     word: Word,
     level: Int?,
-    onPlayAudio: (String) -> Unit,
-    order: Int = 0
+    onPlayAudio: (String) -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .pressClickable { if (word.hasAudio) onPlayAudio(word.word) }
-            .glassEdge()
-            .then(if (order < 6) Modifier.appear(order) else Modifier),
+            .glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
