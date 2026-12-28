@@ -1,5 +1,7 @@
 package com.example.vocabapp.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -33,9 +36,15 @@ fun LevelCard(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = info.progress.coerceIn(0f, 1f),
+        animationSpec = tween(320),
+        label = "levelProgress"
+    )
     Card(
         modifier = modifier.fillMaxWidth().glassEdge(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 16.dp),
@@ -79,7 +88,7 @@ fun LevelCard(
                     )
                 }
                 LinearProgressIndicator(
-                    progress = { info.progress },
+                    progress = { animatedProgress },
                     modifier = Modifier.fillMaxWidth(),
                     trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
                 )

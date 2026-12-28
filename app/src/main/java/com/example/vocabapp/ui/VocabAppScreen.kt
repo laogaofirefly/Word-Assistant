@@ -107,8 +107,11 @@ import com.example.vocabapp.data.deckProgressKey
 import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
+import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.LaunchSplash
+import com.example.vocabapp.ui.theme.SmoothProgress
 import com.example.vocabapp.ui.theme.VocabTheme
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
 import com.example.vocabapp.ui.theme.pressClickable
 import com.example.vocabapp.ui.theme.screenTransition
@@ -518,8 +521,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 snackbarHostState = snackbarHostState
             ) { padding ->
                 DailyReviewScreen(
-                    decks = allLearnDecks,
-                    progress = viewModel.progress.value,
+                    due = dueWords,
+                    testedCount = testedCount,
                     settings = viewModel.pushSettings.value,
                     onTogglePush = { updatePush(it) },
                     onTimeChange = { hour, minute ->
@@ -635,7 +638,6 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScaffold(
     title: String,
@@ -647,24 +649,7 @@ private fun MainScaffold(
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                actions = actions
-            )
-        }
+        topBar = { AppTopBar(title = title, onBack = onBack, actions = actions) }
     ) { padding -> content(padding) }
 }
 
@@ -690,8 +675,8 @@ private fun DeckListScreen(
         item {
             DeckGroupHeader("内置词库", builtIn.size, "软件自带词书 · 只读")
         }
-        itemsIndexed(builtIn, key = { _, deck -> deck.id }) { _, deck ->
-            DeckCard(deck, onDeckClick, onDelete = {})
+        itemsIndexed(builtIn, key = { _, deck -> deck.id }) { idx, deck ->
+            DeckCard(deck, idx, onDeckClick, onDelete = {})
         }
         item {
             Spacer(Modifier.height(8.dp))
@@ -700,7 +685,7 @@ private fun DeckListScreen(
         if (imported.isEmpty()) {
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge(),
+                    modifier = Modifier.fillMaxWidth().glassEdge().appear(builtIn.size.coerceAtMost(4)),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Column(
@@ -722,8 +707,8 @@ private fun DeckListScreen(
                 }
             }
         } else {
-            itemsIndexed(imported, key = { _, deck -> deck.id }) { _, deck ->
-                DeckCard(deck, onDeckClick, onDeleteClick)
+            itemsIndexed(imported, key = { _, deck -> deck.id }) { idx, deck ->
+                DeckCard(deck, idx + builtIn.size, onDeckClick, onDeleteClick)
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
@@ -758,9 +743,18 @@ private fun DeckGroupHeader(title: String, count: Int, subtitle: String) {
 }
 
 @Composable
-private fun DeckCard(deck: Deck, onClick: (Deck) -> Unit, onDelete: (Deck) -> Unit) {
+private fun DeckCard(
+    deck: Deck,
+    order: Int = 0,
+    onClick: (Deck) -> Unit,
+    onDelete: (Deck) -> Unit
+) {
     Card(
-        modifier = Modifier.fillMaxWidth().pressClickable { onClick(deck) }.glassEdge(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressClickable { onClick(deck) }
+            .glassEdge()
+            .then(if (order < 6) Modifier.appear(order) else Modifier),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -914,7 +908,6 @@ private fun ImportDeckDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeckDetailScreen(
     deck: Deck,
@@ -933,49 +926,58 @@ private fun DeckDetailScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text(deck.name) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                }
+            AppTopBar(
+                title = deck.name,
+                subtitle = "${deck.words.size} 个单词 · 点击单词可发音",
+                onBack = onBack
             )
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("搜索单词或释义") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "清空")
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .glassEdge()
+                    .appear(0),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("搜索单词或释义") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "清空")
+                            }
                         }
-                    }
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-            Text(
-                "共 ${deck.words.size} 个单词${if (query.isNotBlank()) " · 匹配 ${filtered.size} 个" else ""}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(8.dp)
+                )
+            }
+            if (query.isNotBlank()) {
+                Text(
+                    "匹配 ${filtered.size} / ${deck.words.size} 个单词",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 itemsIndexed(filtered) { index, word ->
                     WordRow(
                         index = index + 1,
                         word = word,
                         level = progress[deckProgressKey(deck.id, word.word)]?.effectiveLevel(),
-                        onPlayAudio = onPlayAudio
+                        onPlayAudio = onPlayAudio,
+                        order = index
                     )
                 }
             }
@@ -984,22 +986,40 @@ private fun DeckDetailScreen(
 }
 
 @Composable
-private fun WordRow(index: Int, word: Word, level: Int?, onPlayAudio: (String) -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium
+private fun WordRow(
+    index: Int,
+    word: Word,
+    level: Int?,
+    onPlayAudio: (String) -> Unit,
+    order: Int = 0
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressClickable { if (word.hasAudio) onPlayAudio(word.word) }
+            .glassEdge()
+            .then(if (order < 6) Modifier.appear(order) else Modifier),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Text(
-                "$index.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(34.dp)
-            )
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(9.dp),
+                modifier = Modifier.width(36.dp)
+            ) {
+                Text(
+                    "$index",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 3.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

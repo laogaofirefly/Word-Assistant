@@ -58,7 +58,9 @@ import com.example.vocabapp.BuildConfig
 import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.notification.BackgroundMusicPlayer
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pressClickable
 
 private data class FontOption(val label: String, val scale: Float)
 
@@ -111,7 +113,7 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SettingsSection(icon = Icons.Default.DarkMode, title = "外观与字体") {
+        SettingsSection(icon = Icons.Default.DarkMode, title = "外观与字体", order = 0) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (mode, label) ->
                     FilterChip(
@@ -152,7 +154,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(icon = Icons.Default.Image, title = "背景图片") {
+        SettingsSection(icon = Icons.Default.Image, title = "背景图片", order = 1) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (imageThumb != null) {
                     Image(
@@ -203,7 +205,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(icon = Icons.Default.MusicNote, title = "背景音乐") {
+        SettingsSection(icon = Icons.Default.MusicNote, title = "背景音乐", order = 2) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("播放背景音乐", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -270,7 +272,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onSelectTrack(index) }
+                                .pressClickable { onSelectTrack(index) }
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -338,7 +340,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(icon = Icons.AutoMirrored.Filled.VolumeUp, title = "单词发音") {
+        SettingsSection(icon = Icons.AutoMirrored.Filled.VolumeUp, title = "单词发音", order = 3) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("自动播放单词发音", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -356,7 +358,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(icon = Icons.Default.School, title = "背诵默认设置") {
+        SettingsSection(icon = Icons.Default.School, title = "背诵默认设置", order = 4) {
             var countInput by remember {
                 mutableStateOf(if (defaultReciteCount == 0) "" else defaultReciteCount.toString())
             }
@@ -430,9 +432,13 @@ fun SettingsScreen(
 private fun SettingsSection(
     icon: ImageVector,
     title: String,
+    order: Int = 0,
     content: @Composable () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.appear(order),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 icon,

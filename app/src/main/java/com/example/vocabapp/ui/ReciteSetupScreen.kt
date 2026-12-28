@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
+import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
 import com.example.vocabapp.ui.theme.pressClickable
 
@@ -134,14 +136,10 @@ fun ReciteSetupScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text("开始背诵") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                }
+            AppTopBar(
+                title = "开始背诵",
+                subtitle = deck?.let { "${it.name} · ${it.words.size} 词" },
+                onBack = onBack
             )
         }
     ) { padding ->
@@ -173,6 +171,7 @@ fun ReciteSetupScreen(
                         subtitle = "从词库指定位置起，按原顺序连续背诵",
                         icon = Icons.Default.FormatListNumbered,
                         selected = selectionMode == ReciteSelectionMode.SEQUENTIAL,
+                        order = 0,
                         onClick = { selectionMode = ReciteSelectionMode.SEQUENTIAL }
                     )
                     ReciteModeCard(
@@ -180,6 +179,7 @@ fun ReciteSetupScreen(
                         subtitle = "从词库中搜索并勾选想背的单词",
                         icon = Icons.Default.Edit,
                         selected = selectionMode == ReciteSelectionMode.MANUAL,
+                        order = 1,
                         onClick = { selectionMode = ReciteSelectionMode.MANUAL }
                     )
                 }
@@ -189,8 +189,9 @@ fun ReciteSetupScreen(
                 SectionLabel("3. 一次背诵数量")
                 Spacer(Modifier.height(8.dp))
                 Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    modifier = Modifier.fillMaxWidth().glassEdge().appear(2),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -405,17 +406,26 @@ private fun ReciteModeCard(
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
+    order: Int = 0,
     onClick: () -> Unit
 ) {
+    val container by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        animationSpec = androidx.compose.animation.core.tween(220),
+        label = "reciteModeColor"
+    )
     Card(
-        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            }
-        )
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressClickable(onClick = onClick)
+            .glassEdge()
+            .appear(order),
+        colors = CardDefaults.cardColors(containerColor = container),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

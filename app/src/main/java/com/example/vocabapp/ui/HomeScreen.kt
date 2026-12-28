@@ -50,6 +50,8 @@ import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.deckProgressKey
+import com.example.vocabapp.ui.theme.GlassIconButton
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
 import com.example.vocabapp.ui.theme.pressClickable
 import java.text.SimpleDateFormat
@@ -125,15 +127,11 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenDecks) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "词库")
-                    }
-                    IconButton(onClick = onOpenStats) {
-                        Icon(Icons.Default.BarChart, contentDescription = "统计")
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "设置")
-                    }
+                    GlassIconButton(Icons.Default.FolderOpen, "词库", onOpenDecks)
+                    Spacer(Modifier.width(6.dp))
+                    GlassIconButton(Icons.Default.BarChart, "统计", onOpenStats)
+                    Spacer(Modifier.width(6.dp))
+                    GlassIconButton(Icons.Default.Settings, "设置", onOpenSettings)
                 }
             )
         }
@@ -148,7 +146,7 @@ fun HomeScreen(
         ) {
             // 上方：今日单词板
             Card(
-                modifier = Modifier.fillMaxWidth().glassEdge(),
+                modifier = Modifier.fillMaxWidth().glassEdge().appear(0),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -209,7 +207,7 @@ fun HomeScreen(
                     badge = "进入背诵",
                     icon = Icons.AutoMirrored.Filled.MenuBook,
                     highlighted = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).appear(1),
                     onClick = onOpenRecite
                 )
                 HomeModuleCard(
@@ -218,14 +216,14 @@ fun HomeScreen(
                     badge = "待复习 $dueCount 词",
                     icon = Icons.AutoMirrored.Filled.FactCheck,
                     highlighted = false,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).appear(2),
                     onClick = onOpenReview
                 )
             }
 
             // 轻量等级进度条
             Card(
-                modifier = Modifier.fillMaxWidth().glassEdge(),
+                modifier = Modifier.fillMaxWidth().glassEdge().appear(3),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -244,9 +242,8 @@ fun HomeScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { levelInfo.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth()
+                    com.example.vocabapp.ui.theme.SmoothProgress(
+                        progress = { levelInfo.progress.coerceIn(0f, 1f) }
                     )
                 }
             }

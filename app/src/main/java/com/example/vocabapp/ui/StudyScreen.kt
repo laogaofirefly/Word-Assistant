@@ -1,6 +1,7 @@
 package com.example.vocabapp.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +51,8 @@ import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.progressKey
+import com.example.vocabapp.ui.theme.SectionTitle
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
 import com.example.vocabapp.ui.theme.pressClickable
 
@@ -110,7 +116,7 @@ fun StudyScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            LevelCard(info = levelInfo, compact = true)
+            Box(Modifier.appear(0)) { LevelCard(info = levelInfo, compact = true) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 EntryCard(
@@ -119,7 +125,7 @@ fun StudyScreen(
                     icon = Icons.AutoMirrored.Filled.MenuBook,
                     container = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).appear(1),
                     onClick = onStartRecite
                 )
                 EntryCard(
@@ -128,18 +134,18 @@ fun StudyScreen(
                     icon = Icons.Default.FolderOpen,
                     container = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).appear(2),
                     onClick = onOpenGroups
                 )
             }
 
-            PkEntryCard(onClick = onOpenPk)
-            CheckEntryCard(onClick = onOpenCheck)
+            PkEntryCard(modifier = Modifier.appear(3), onClick = onOpenPk)
+            CheckEntryCard(modifier = Modifier.appear(4), onClick = onOpenCheck)
 
             val builtInDecks = decks.filter { it.isBuiltIn }
             val importedDecks = decks.filterNot { it.isBuiltIn }
             if (builtInDecks.isNotEmpty()) {
-                Text("内置词库", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionTitle("内置词库")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     builtInDecks.forEach { deck ->
                         FilterChip(
@@ -151,7 +157,7 @@ fun StudyScreen(
                 }
             }
             if (importedDecks.isNotEmpty()) {
-                Text("导入词库", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionTitle("导入词库")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     importedDecks.forEach { deck ->
                         FilterChip(
@@ -163,9 +169,9 @@ fun StudyScreen(
                 }
             }
 
-            Text("选择自测板块", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            SectionTitle("选择自测板块")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StudyMode.entries.forEach { item ->
+                StudyMode.entries.forEachIndexed { idx, item ->
                     val modeLevels = selectedDeck?.words?.mapNotNull {
                         progress[progressKey(selectedDeck.id, it.word)]?.levelFor(item)
                     } ?: emptyList()
@@ -175,7 +181,7 @@ fun StudyScreen(
                         total = total,
                         average = if (modeLevels.isEmpty()) null else modeLevels.average(),
                         selected = mode == item,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).appear(idx + 5),
                         onClick = { onSelectMode(item) }
                     )
                 }
@@ -192,6 +198,7 @@ fun StudyScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .glassEdge(RoundedCornerShape(20.dp))
+                .appear(0)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
@@ -258,9 +265,9 @@ private fun EntryCard(
 }
 
 @Composable
-private fun PkEntryCard(onClick: () -> Unit) {
+private fun PkEntryCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
+        modifier = modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -299,9 +306,9 @@ private fun PkEntryCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun CheckEntryCard(onClick: () -> Unit) {
+private fun CheckEntryCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
+        modifier = modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -349,15 +356,18 @@ private fun ModeCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val container by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        animationSpec = tween(220),
+        label = "modeCardColor"
+    )
     Card(
         modifier = modifier.pressClickable(onClick = onClick).glassEdge(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            }
-        ),
+        colors = CardDefaults.cardColors(containerColor = container),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {

@@ -64,7 +64,10 @@ import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
 import com.example.vocabapp.data.deckProgressKey
 import com.example.vocabapp.data.groupDeckId
+import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pressClickable
 
 private fun groupStats(group: WordGroup, progress: Map<String, ProgressRecord>): Pair<Int, Double> {
     val levels = group.words.mapNotNull { w ->
@@ -74,7 +77,6 @@ private fun groupStats(group: WordGroup, progress: Map<String, ProgressRecord>):
 }
 
 /** 小组列表：可命名新建、重命名、删除，进入小组详情学习 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupListScreen(
     groups: List<WordGroup>,
@@ -93,19 +95,15 @@ fun GroupListScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text("单词小组") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            AppTopBar(
+                title = "单词小组",
+                subtitle = if (groups.isEmpty()) "按主题分组独立记忆" else "${groups.size} 个小组",
+                onBack = onBack,
                 actions = {
                     TextButton(onClick = { showCreate = true }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("新建小组")
+                        Text("新建")
                     }
                 }
             )
@@ -119,8 +117,9 @@ fun GroupListScreen(
         ) {
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    modifier = Modifier.fillMaxWidth().glassEdge().appear(0),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
@@ -166,11 +165,16 @@ fun GroupListScreen(
                 }
             }
 
-            itemsIndexed(groups, key = { _, g -> g.id }) { _, group ->
+            itemsIndexed(groups, key = { _, g -> g.id }) { idx, group ->
                 val (tested, avg) = groupStats(group, progress)
                 Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onOpen(group) }.glassEdge(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressClickable { onOpen(group) }
+                        .glassEdge()
+                        .then(if (idx < 5) Modifier.appear(idx + 1) else Modifier),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -284,14 +288,10 @@ fun GroupDetailScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text(group.name) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                }
+            AppTopBar(
+                title = group.name,
+                subtitle = "${group.words.size} 个单词 · 小组进度独立统计",
+                onBack = onBack
             )
         }
     ) { padding ->

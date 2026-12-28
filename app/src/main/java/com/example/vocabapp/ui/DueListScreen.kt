@@ -1,6 +1,5 @@
 package com.example.vocabapp.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,16 +19,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,10 +35,12 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.StudyMode
+import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pressClickable
 
 /** 独立的「待巩固清单」界面：只展示按艾宾浩斯排期到期的单词 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DueListScreen(
     due: List<DueWord>,
@@ -58,14 +55,10 @@ fun DueListScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text("待巩固清单") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                }
+            AppTopBar(
+                title = "待巩固清单",
+                subtitle = if (due.isEmpty()) "今日无到期单词" else "按记忆保持率排序 · ${due.size} 词",
+                onBack = onBack
             )
         }
     ) { padding ->
@@ -107,8 +100,9 @@ fun DueListScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    modifier = Modifier.fillMaxWidth().glassEdge().appear(0),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
@@ -154,6 +148,7 @@ fun DueListScreen(
                     DueWordRow(
                         item = item,
                         index = idx + 1,
+                        order = idx,
                         onTestSingle = { onStartReview(listOf(item)) },
                         onPlayAudio = onPlayAudio
                     )
@@ -170,15 +165,18 @@ fun DueListScreen(
 private fun DueWordRow(
     item: DueWord,
     index: Int,
+    order: Int,
     onTestSingle: () -> Unit,
     onPlayAudio: (String) -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onTestSingle)
-            .glassEdge(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            .pressClickable(onClick = onTestSingle)
+            .glassEdge()
+            .then(if (order < 6) Modifier.appear(order) else Modifier),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

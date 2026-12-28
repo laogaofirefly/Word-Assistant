@@ -74,7 +74,12 @@ import com.example.vocabapp.pk.PkManager
 import com.example.vocabapp.pk.PkPlayer
 import com.example.vocabapp.pk.PkRoomInfo
 import com.example.vocabapp.pk.PkUiState
+import androidx.compose.animation.AnimatedContent
+import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pressClickable
+import com.example.vocabapp.ui.theme.riseTransition
 
 /** 局域网联机 PK：大厅、等待、扫描、对战与结算全部在此页面内切换 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,21 +97,29 @@ fun PkScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text("局域网联机 PK") },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        manager.backToHome()
-                        onBack()
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+            AppTopBar(
+                title = "局域网联机 PK",
+                subtitle = when (state) {
+                    PkUiState.Home -> "同一 Wi-Fi 下实时对战"
+                    is PkUiState.HostWaiting -> "等待对手加入房间"
+                    is PkUiState.Scanning -> "正在搜索附近房间"
+                    is PkUiState.Connecting -> "正在连接房间"
+                    is PkUiState.Playing -> "对战进行中"
+                    is PkUiState.Error -> "连接中断"
+                },
+                onBack = {
+                    manager.backToHome()
+                    onBack()
                 }
             )
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            AnimatedContent(
+                targetState = state::class,
+                transitionSpec = { riseTransition() },
+                label = "pkStage"
+            ) {
             when (state) {
                 PkUiState.Home -> PkHome(
                     manager = manager,
@@ -152,6 +165,7 @@ fun PkScreen(
                     }
                 )
             }
+            }
         }
     }
 }
@@ -176,12 +190,15 @@ private fun PkHome(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        PlayerIdentityCard(manager = manager, levelInfo = levelInfo)
+        Box(Modifier.appear(0)) {
+            PlayerIdentityCard(manager = manager, levelInfo = levelInfo)
+        }
 
         PkSectionCard(
             icon = Icons.Default.SportsEsports,
             title = "创建房间",
-            subtitle = "选择词库出题，等待好友加入"
+            subtitle = "选择词库出题，等待好友加入",
+            order = 1
         ) {
             Text("选择 PK 词库", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (decks.isEmpty()) {
@@ -230,7 +247,8 @@ private fun PkHome(
         PkSectionCard(
             icon = Icons.Default.People,
             title = "加入好友的房间",
-            subtitle = "同一 Wi-Fi 自动发现，或输入房主 IP"
+            subtitle = "同一 Wi-Fi 自动发现，或输入房主 IP",
+            order = 2
         ) {
             FilledTonalButton(
                 onClick = { manager.startScanning() },
@@ -344,9 +362,13 @@ private fun PkSectionCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    order: Int = 0,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.appear(order),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 icon,
@@ -513,7 +535,7 @@ private fun PkScanning(
         } else {
             state.rooms.forEach { room ->
                 Card(
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = !room.playing) { onJoin(room) }.glassEdge(),
+                    modifier = Modifier.fillMaxWidth().pressClickable(enabled = !room.playing) { onJoin(room) }.glassEdge(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Row(
@@ -764,7 +786,7 @@ private fun PkPlaying(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = state.myChoice == null && result == null) {
+                    .pressClickable(enabled = state.myChoice == null && result == null) {
                         val elapsed = ((System.nanoTime() - questionStart) / 1_000_000L).coerceAtLeast(0L)
                         manager.submitAnswer(idx, elapsed)
                     }

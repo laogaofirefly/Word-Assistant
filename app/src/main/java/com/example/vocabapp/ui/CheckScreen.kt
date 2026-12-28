@@ -88,7 +88,12 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.animation.AnimatedContent
+import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pressClickable
+import com.example.vocabapp.ui.theme.riseTransition
 
 private enum class CheckView { RoleSelect, ReciterSetup, CheckerJoin }
 
@@ -114,43 +119,44 @@ fun CheckScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = {
-                    Text(
-                        when {
-                            showHistory -> "检查历史记录"
-                            state is CheckUiState.Reciting -> "单词检查 · 背诵端"
-                            state is CheckUiState.Checking -> "单词检查 · 检查端"
-                            state is CheckUiState.HostWaiting -> "等待检查端加入"
-                            state is CheckUiState.Scanning -> "搜索检查房间"
-                            state is CheckUiState.Connecting -> "连接背诵端"
-                            state is CheckUiState.Error -> "检查中断"
-                            view == CheckView.ReciterSetup -> "选择要检查的单词"
-                            view == CheckView.CheckerJoin -> "加入背诵端房间"
-                            else -> "单词检查"
-                        }
-                    )
+            AppTopBar(
+                title = when {
+                    showHistory -> "检查历史记录"
+                    state is CheckUiState.Reciting -> "单词检查 · 背诵端"
+                    state is CheckUiState.Checking -> "单词检查 · 检查端"
+                    state is CheckUiState.HostWaiting -> "等待检查端加入"
+                    state is CheckUiState.Scanning -> "搜索检查房间"
+                    state is CheckUiState.Connecting -> "连接背诵端"
+                    state is CheckUiState.Error -> "检查中断"
+                    view == CheckView.ReciterSetup -> "选择要检查的单词"
+                    view == CheckView.CheckerJoin -> "加入背诵端房间"
+                    else -> "单词检查"
                 },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        when {
-                            showHistory -> showHistory = false
-                            state !is CheckUiState.Idle -> manager.backToIdle()
-                            view != CheckView.RoleSelect -> view = CheckView.RoleSelect
-                            else -> {
-                                manager.close()
-                                onBack()
-                            }
+                onBack = {
+                    when {
+                        showHistory -> showHistory = false
+                        state !is CheckUiState.Idle -> manager.backToIdle()
+                        view != CheckView.RoleSelect -> view = CheckView.RoleSelect
+                        else -> {
+                            manager.close()
+                            onBack()
                         }
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 }
             )
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            val stageKey = when {
+                showHistory -> "history"
+                state !is CheckUiState.Idle -> "state:${state::class.simpleName}"
+                else -> "view:${view.name}"
+            }
+            AnimatedContent(
+                targetState = stageKey,
+                transitionSpec = { riseTransition() },
+                label = "checkStage"
+            ) {
             when {
                 showHistory -> CheckHistoryScreen(
                     history = history,
@@ -227,6 +233,7 @@ fun CheckScreen(
                     onHistory = { showHistory = true }
                 )
             }
+            }
         }
     }
 }
@@ -247,7 +254,7 @@ private fun CheckRoleSelect(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        LevelCard(info = levelInfo, compact = true)
+        Box(Modifier.appear(0)) { LevelCard(info = levelInfo, compact = true) }
 
         Text(
             "选择本设备角色",
@@ -260,6 +267,7 @@ private fun CheckRoleSelect(
             title = "我是背诵端",
             subtitle = "选择词库、小组或若干单词，创建房间并展示英文等待检查",
             tint = MaterialTheme.colorScheme.primaryContainer,
+            order = 1,
             onClick = onReciter
         )
         RoleCard(
@@ -267,11 +275,12 @@ private fun CheckRoleSelect(
             title = "我是检查端",
             subtitle = "扫描附近房间或输入背诵端 IP，看释义逐词判定正确 / 错误",
             tint = MaterialTheme.colorScheme.secondaryContainer,
+            order = 2,
             onClick = onChecker
         )
 
         Card(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onHistory).glassEdge(),
+            modifier = Modifier.fillMaxWidth().pressClickable(onClick = onHistory).glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
@@ -320,10 +329,15 @@ private fun RoleCard(
     title: String,
     subtitle: String,
     tint: Color,
+    order: Int = 0,
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).glassEdge(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressClickable(onClick = onClick)
+            .glassEdge()
+            .appear(order),
         colors = CardDefaults.cardColors(containerColor = tint),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -755,7 +769,7 @@ private fun CheckScanning(
 
         state.rooms.forEach { room ->
             Card(
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !room.checking) { onJoin(room) }.glassEdge(),
+                modifier = Modifier.fillMaxWidth().pressClickable(enabled = !room.checking) { onJoin(room) }.glassEdge(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -1321,7 +1335,7 @@ private fun CheckHistoryCard(item: CheckHistoryItem, onPlayAudio: (String) -> Un
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(14.dp),
+            modifier = Modifier.fillMaxWidth().pressClickable { expanded = !expanded }.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

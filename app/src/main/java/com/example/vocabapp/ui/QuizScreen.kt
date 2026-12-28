@@ -1,5 +1,6 @@
 package com.example.vocabapp.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -58,6 +59,9 @@ import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.deckProgressKey
+import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.appear
+import com.example.vocabapp.ui.theme.cardTransition
 import com.example.vocabapp.ui.theme.glassEdge
 import com.example.vocabapp.ui.theme.pressClickable
 
@@ -189,14 +193,11 @@ private fun QuizFlow(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text("自测 · ${config.mode.title}") },
-                navigationIcon = {
-                    IconButton(onClick = onExit) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "退出自测")
-                    }
-                }
+            AppTopBar(
+                title = "自测 · ${config.mode.title}",
+                subtitle = if (words.isEmpty()) "" else "第 ${(index + 1).coerceAtMost(words.size)} / ${words.size} 题",
+                onBack = onExit,
+                backDescription = "退出自测"
             )
         },
         bottomBar = {
@@ -255,6 +256,11 @@ private fun QuizFlow(
         val spell = spellAnswer
         val correctOptionIndex = options.indexOfFirst { it.isCorrect }
 
+        AnimatedContent(
+            targetState = index,
+            transitionSpec = { cardTransition() },
+            label = "quizQuestion"
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -470,6 +476,7 @@ private fun QuizFlow(
                     }
                 )
             }
+        }
         }
     }
 }

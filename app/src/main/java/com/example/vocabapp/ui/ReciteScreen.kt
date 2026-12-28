@@ -41,11 +41,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.cardTransition
 import com.example.vocabapp.ui.theme.glassEdge
 
 /** 逐词背诵界面：按顺序展示单词内容，点击「记住了」进入下一个，完成后进入自测 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReciteScreen(
     config: ReciteConfig,
@@ -71,14 +71,11 @@ fun ReciteScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text("背诵 · ${config.deck.name}") },
-                navigationIcon = {
-                    IconButton(onClick = onExit) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "退出背诵")
-                    }
-                }
+            AppTopBar(
+                title = "背诵 · ${config.deck.name}",
+                subtitle = "第 ${(index + 1).coerceAtMost(words.size)} / ${words.size} 词",
+                onBack = onExit,
+                backDescription = "退出背诵"
             )
         }
     ) { padding ->
@@ -182,26 +179,37 @@ fun ReciteScreen(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        if (isLast) {
-                            onComplete()
-                        } else {
-                            index += 1
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(56.dp)
+            Card(
+                modifier = Modifier.fillMaxWidth().glassEdge(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f)
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(if (isLast) "记住了，开始自测" else "记住了，下一个")
+                    Button(
+                        onClick = {
+                            if (isLast) {
+                                onComplete()
+                            } else {
+                                index += 1
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(56.dp)
+                    ) {
+                        Text(if (isLast) "记住了，开始自测" else "记住了，下一个")
+                    }
+                    Text(
+                        "完成 ${words.size} 词背诵后自动进入自测 · ${config.quizMode.title}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                Text(
-                    "完成 ${words.size} 词背诵后自动进入自测 · ${config.quizMode.title}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }

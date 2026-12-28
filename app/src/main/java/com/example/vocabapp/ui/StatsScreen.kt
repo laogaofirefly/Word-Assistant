@@ -3,6 +3,7 @@ package com.example.vocabapp.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,10 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.DeckStat
 import com.example.vocabapp.data.LearningStats
 import com.example.vocabapp.data.LevelInfo
+import com.example.vocabapp.ui.theme.AnimatedNumber
+import com.example.vocabapp.ui.theme.SmoothProgress
+import com.example.vocabapp.ui.theme.animatedHeight
+import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
 
 /** 学习统计页：等级、总览、近 7 天学习、熟练度分布、各词库与小组进度 */
@@ -52,13 +57,16 @@ fun StatsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        LevelCard(info = levelInfo)
+        Box(Modifier.appear(0)) { LevelCard(info = levelInfo) }
         OverviewCard(stats)
         WeeklyCard(stats)
         DistributionCard(stats.distribution)
         ProgressCard(stats.deckStats)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.appear(4),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             FilledTonalButton(onClick = onGoToStudy, modifier = Modifier.weight(1f)) {
                 Text("去背单词")
             }
@@ -73,7 +81,7 @@ fun StatsScreen(
 @Composable
 private fun OverviewCard(stats: LearningStats) {
     Card(
-        modifier = Modifier.fillMaxWidth().glassEdge(),
+        modifier = Modifier.fillMaxWidth().glassEdge().appear(1),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -131,10 +139,9 @@ private fun StatCell(label: String, value: String, hint: String, modifier: Modif
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
         )
-        Text(
-            value,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+        AnimatedNumber(
+            value = value,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onPrimaryContainer
         )
         Text(
@@ -149,7 +156,7 @@ private fun StatCell(label: String, value: String, hint: String, modifier: Modif
 private fun WeeklyCard(stats: LearningStats) {
     val maxValue = stats.recentWeek.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
     Card(
-        modifier = Modifier.fillMaxWidth().glassEdge(),
+        modifier = Modifier.fillMaxWidth().glassEdge().appear(2),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -187,7 +194,7 @@ private fun WeeklyCard(stats: LearningStats) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height((6f + 74f * ratio).dp)
+                                .height(animatedHeight((6f + 74f * ratio).dp))
                                 .background(
                                     color = if (count > 0) {
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.35f + 0.65f * ratio)
@@ -215,7 +222,7 @@ private fun DistributionCard(distribution: List<Int>) {
     val total = distribution.sum()
     val maxCount = distribution.maxOrNull()?.coerceAtLeast(1) ?: 1
     Card(
-        modifier = Modifier.fillMaxWidth().glassEdge(),
+        modifier = Modifier.fillMaxWidth().glassEdge().appear(3),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -245,7 +252,7 @@ private fun DistributionCard(distribution: List<Int>) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height((10f + 78f * ratio).dp)
+                                .height(animatedHeight((10f + 78f * ratio).dp))
                                 .background(
                                     color = if (total == 0) {
                                         MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
@@ -277,7 +284,7 @@ private fun DistributionCard(distribution: List<Int>) {
 @Composable
 private fun ProgressCard(deckStats: List<DeckStat>) {
     Card(
-        modifier = Modifier.fillMaxWidth().glassEdge(),
+        modifier = Modifier.fillMaxWidth().glassEdge().appear(3),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -332,10 +339,7 @@ private fun ProgressRow(stat: DeckStat) {
                 )
             }
         }
-        LinearProgressIndicator(
-            progress = { ratio },
-            modifier = Modifier.fillMaxWidth()
-        )
+        SmoothProgress(progress = { ratio })
         Text(
             "已测 ${stat.tested} / ${stat.total} 词" +
                 if (stat.tested > 0) " · 平均 ${"%.1f".format(stat.averageLevel)} / 10" else " · 尚未自测",
