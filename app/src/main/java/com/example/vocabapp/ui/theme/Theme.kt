@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -264,6 +265,8 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
                 )
             )
         }
-        content()
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            content()
+        }
     }
 }

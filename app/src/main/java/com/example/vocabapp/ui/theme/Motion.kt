@@ -81,6 +81,9 @@ fun dpSpring(
     visibilityThreshold = 0.2.dp
 )
 
+/** 页面切换方向：前进 / 返回 / 首次进入 / 兜底 */
+enum class NavDirection { Forward, Backward, Enter, None }
+
 /** 页面间转场：非线性淡入 + 横向位移 + 轻微缩放，轻量不拖慢切页 */
 fun <T> AnimatedContentTransitionScope<T>.screenTransition(): ContentTransform =
     (fadeIn(animationSpec = tween(230, easing = EaseOutExpo)) +
@@ -89,6 +92,37 @@ fun <T> AnimatedContentTransitionScope<T>.screenTransition(): ContentTransform =
         (fadeOut(animationSpec = tween(130, easing = EaseInCubic)) +
             slideOutHorizontally(animationSpec = tween(170, easing = EaseInCubic)) { -it / 18 } +
             scaleOut(animationSpec = tween(170, easing = EaseInCubic), targetScale = 0.985f))
+
+/**
+ * 方向感知的页面切换动画：
+ * - 前进：新页从右侧整屏推入并轻微放大，旧页向左视差移动 + 淡出缩小，形成层级；
+ * - 返回：方向镜像，旧页向右滑出，新页从左侧视差位置回到原位；
+ * - 首次进入：淡入上浮。
+ */
+fun <T> AnimatedContentTransitionScope<T>.pageTransition(
+    direction: NavDirection
+): ContentTransform = when (direction) {
+    NavDirection.Forward -> (
+        fadeIn(animationSpec = tween(220, easing = EaseOutExpo)) +
+            slideInHorizontally(animationSpec = tween(340, easing = EaseOutExpo)) { it } +
+            scaleIn(animationSpec = tween(340, easing = EaseOutExpo), initialScale = 0.96f)
+        ) togetherWith (
+        fadeOut(animationSpec = tween(180, easing = EaseInCubic)) +
+            slideOutHorizontally(animationSpec = tween(280, easing = EaseInCubic)) { -it / 5 } +
+            scaleOut(animationSpec = tween(280, easing = EaseInCubic), targetScale = 0.94f)
+        )
+    NavDirection.Backward -> (
+        fadeIn(animationSpec = tween(220, easing = EaseOutExpo)) +
+            slideInHorizontally(animationSpec = tween(320, easing = EaseOutExpo)) { -it / 5 } +
+            scaleIn(animationSpec = tween(320, easing = EaseOutExpo), initialScale = 0.94f)
+        ) togetherWith (
+        fadeOut(animationSpec = tween(170, easing = EaseInCubic)) +
+            slideOutHorizontally(animationSpec = tween(280, easing = EaseInCubic)) { it } +
+            scaleOut(animationSpec = tween(280, easing = EaseInCubic), targetScale = 0.96f)
+        )
+    NavDirection.Enter -> riseTransition()
+    NavDirection.None -> screenTransition()
+}
 
 /** 单词/卡片内容切换：非线性横向滑入 + 弹性缩放 */
 fun <T> AnimatedContentTransitionScope<T>.cardTransition(reverse: Boolean = false): ContentTransform {

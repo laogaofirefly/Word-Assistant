@@ -16,6 +16,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,10 +81,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -111,13 +115,15 @@ import com.example.vocabapp.ui.theme.EaseOutExpo
 import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.LaunchSplash
+import com.example.vocabapp.ui.theme.NavDirection
 import com.example.vocabapp.ui.theme.SmoothProgress
 import com.example.vocabapp.ui.theme.VocabTheme
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pageTransition
 import com.example.vocabapp.ui.theme.pressClickable
-import com.example.vocabapp.ui.theme.screenTransition
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -162,6 +168,9 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         )
     }
     val route = backStack.last()
+    var navDirection by remember { mutableStateOf(NavDirection.Enter) }
+    val activeNavDirection by rememberUpdatedState(navDirection)
+    var routeTransitioning by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var deckToDelete by remember { mutableStateOf<Deck?>(null) }
     var showSplash by remember { mutableStateOf(true) }
@@ -184,10 +193,14 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     DisposableEffect(Unit) { onDispose { WordAudioPlayer.stop() } }
 
     fun navigateTo(target: AppRoute) {
+        navDirection = NavDirection.Forward
         backStack = backStack + target
     }
     fun goBack() {
-        if (backStack.size > 1) backStack = backStack.dropLast(1)
+        if (backStack.size > 1) {
+            navDirection = NavDirection.Backward
+            backStack = backStack.dropLast(1)
+        }
     }
     fun playWordAudio(word: String) {
         viewModel.pauseMusic()
@@ -242,6 +255,12 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             snackbarHostState.showSnackbar(it)
             viewModel.consumeMessage()
         }
+    }
+    // 页面切换动画期间屏蔽底层点击，避免两层页面重叠时误触按钮
+    LaunchedEffect(route) {
+        routeTransitioning = true
+        delay(340L)
+        routeTransitioning = false
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -351,7 +370,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         AppBackdrop(backgroundPath = viewModel.appSettings.value.backgroundImagePath) {
         AnimatedContent(
             targetState = route,
-            transitionSpec = { screenTransition() },
+            transitionSpec = { pageTransition(activeNavDirection) },
             label = "routeTransition"
         ) { currentRoute ->
         when (currentRoute) {
@@ -644,6 +663,17 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 )
             }
         }
+        }
+        if (routeTransitioning) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            )
         }
         AnimatedVisibility(
             visible = viewModel.decks.value.isEmpty(),
