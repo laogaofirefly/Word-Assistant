@@ -13,11 +13,22 @@ class SettingsRepository(private val context: Context) {
         if (!storeFile.exists()) return@withContext PushSettings()
         try {
             val obj = JSONObject(storeFile.readText(Charsets.UTF_8))
-            PushSettings(
+            // 未手动设置过推送时间的旧版本配置自动迁移到默认零点
+            val customTime = obj.optBoolean("customTime", false)
+            val result = PushSettings(
                 enabled = obj.optBoolean("enabled", true),
-                hour = obj.optInt("hour", 8).coerceIn(0, 23),
-                minute = obj.optInt("minute", 0).coerceIn(0, 59)
+                hour = if (customTime) obj.optInt("hour", PushSettings.DEFAULT_HOUR).coerceIn(0, 23)
+                else PushSettings.DEFAULT_HOUR,
+                minute = if (customTime) obj.optInt("minute", PushSettings.DEFAULT_MINUTE).coerceIn(0, 59)
+                else PushSettings.DEFAULT_MINUTE,
+                customTime = customTime
             )
+            if (!customTime && (result.hour != PushSettings.DEFAULT_HOUR ||
+                    result.minute != PushSettings.DEFAULT_MINUTE)
+            ) {
+                save(result)
+            }
+            result
         } catch (e: Exception) {
             PushSettings()
         }
@@ -28,6 +39,7 @@ class SettingsRepository(private val context: Context) {
             .put("enabled", settings.enabled)
             .put("hour", settings.hour)
             .put("minute", settings.minute)
+            .put("customTime", settings.customTime)
         val tmp = File(storeFile.parentFile, "settings.json.tmp")
         tmp.writeText(obj.toString(), Charsets.UTF_8)
         if (storeFile.exists()) storeFile.delete()

@@ -54,9 +54,15 @@ fun isGroupDeck(deckId: String): Boolean = deckId.startsWith(GROUP_DECK_PREFIX)
 fun progressKeyForDeck(deckId: String, word: String): String =
     if (isGroupDeck(deckId)) deckProgressKey(deckId, word) else progressKey(FREE_DECK_ID, word)
 
-/** 每日推送设置 */
+/** 每日推送设置（默认零点推送；customTime 用于区分用户是否手动改过时间） */
 data class PushSettings(
     val enabled: Boolean = true,
-    val hour: Int = 8,
-    val minute: Int = 0
-)
+    val hour: Int = DEFAULT_HOUR,
+    val minute: Int = DEFAULT_MINUTE,
+    val customTime: Boolean = false
+) {
+    companion object {
+        const val DEFAULT_HOUR = 0
+        const val DEFAULT_MINUTE = 0
+    }
+}

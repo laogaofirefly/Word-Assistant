@@ -608,7 +608,11 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     onTogglePush = { updatePush(it) },
                     onTimeChange = { hour, minute ->
                         viewModel.updatePushSettings(
-                            viewModel.pushSettings.value.copy(hour = hour, minute = minute)
+                            viewModel.pushSettings.value.copy(
+                                hour = hour,
+                                minute = minute,
+                                customTime = true
+                            )
                         )
                     },
                     onTestNotification = { viewModel.sendTestNotification() },

@@ -151,7 +151,7 @@ fun DailyReviewScreen(
                                 true
                             ).show()
                         }
-                    ) { Text("推送时间 $pushTime") }
+                    ) { Text(if (settings.customTime) "推送时间 $pushTime" else "推送时间 $pushTime · 默认") }
                     Spacer(Modifier.width(8.dp))
                     TextButton(onClick = onTestNotification) { Text("发送测试通知") }
                 }
