@@ -1,6 +1,5 @@
 package com.example.vocabapp.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -49,6 +48,7 @@ import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.progressKey
 import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.pressClickable
 
 /** 背单词首页：等级进度、快捷入口、词库与板块选择，底部固定开始自测 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -136,14 +136,30 @@ fun StudyScreen(
             PkEntryCard(onClick = onOpenPk)
             CheckEntryCard(onClick = onOpenCheck)
 
-            Text("选择词库", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                decks.forEach { deck ->
-                    FilterChip(
-                        selected = selectedDeck?.id == deck.id,
-                        onClick = { onSelectDeck(deck) },
-                        label = { Text("${deck.name} (${deck.words.size})") }
-                    )
+            val builtInDecks = decks.filter { it.isBuiltIn }
+            val importedDecks = decks.filterNot { it.isBuiltIn }
+            if (builtInDecks.isNotEmpty()) {
+                Text("内置词库", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    builtInDecks.forEach { deck ->
+                        FilterChip(
+                            selected = selectedDeck?.id == deck.id,
+                            onClick = { onSelectDeck(deck) },
+                            label = { Text("${deck.name} (${deck.words.size})") }
+                        )
+                    }
+                }
+            }
+            if (importedDecks.isNotEmpty()) {
+                Text("导入词库", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    importedDecks.forEach { deck ->
+                        FilterChip(
+                            selected = selectedDeck?.id == deck.id,
+                            onClick = { onSelectDeck(deck) },
+                            label = { Text("${deck.name} (${deck.words.size})") }
+                        )
+                    }
                 }
             }
 
@@ -169,13 +185,16 @@ fun StudyScreen(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp
+            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
+            shape = RoundedCornerShape(20.dp),
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .glassEdge(RoundedCornerShape(20.dp))
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -210,7 +229,7 @@ private fun EntryCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier.clickable(onClick = onClick).glassEdge(),
+        modifier = modifier.pressClickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = container),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -241,7 +260,7 @@ private fun EntryCard(
 @Composable
 private fun PkEntryCard(onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).glassEdge(),
+        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -282,7 +301,7 @@ private fun PkEntryCard(onClick: () -> Unit) {
 @Composable
 private fun CheckEntryCard(onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).glassEdge(),
+        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -331,7 +350,7 @@ private fun ModeCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier.clickable(onClick = onClick).glassEdge(),
+        modifier = modifier.pressClickable(onClick = onClick).glassEdge(),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer

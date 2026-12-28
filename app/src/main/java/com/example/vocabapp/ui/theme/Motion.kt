@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -30,12 +29,6 @@ fun <T> AnimatedContentTransitionScope<T>.screenTransition(): ContentTransform =
         slideInHorizontally(animationSpec = tween(260, easing = Ease)) { it / 16 }) togetherWith
         (fadeOut(animationSpec = tween(140)) +
             slideOutHorizontally(animationSpec = tween(180)) { -it / 20 })
-
-/** 主标签页切换：淡入 + 轻微纵向位移 */
-fun <T> AnimatedContentTransitionScope<T>.tabTransition(): ContentTransform =
-    (fadeIn(animationSpec = tween(200, easing = Ease)) +
-        slideInVertically(animationSpec = tween(220, easing = Ease)) { it / 28 }) togetherWith
-        fadeOut(animationSpec = tween(120))
 
 /** 单词/卡片内容切换：横向滑入淡入 */
 fun <T> AnimatedContentTransitionScope<T>.cardTransition(reverse: Boolean = false): ContentTransform {

@@ -79,7 +79,7 @@ fun DailyReviewScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "每日推送时间 $pushTime · 今日需巩固 ${due.size} 词",
+                    "每日推送时间 $pushTime · 按艾宾浩斯遗忘曲线安排",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )

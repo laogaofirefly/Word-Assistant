@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,9 +60,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -109,13 +107,11 @@ import com.example.vocabapp.data.deckProgressKey
 import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.notification.WordAudioPlayer
 import com.example.vocabapp.ui.theme.AppBackdrop
+import com.example.vocabapp.ui.theme.LaunchSplash
 import com.example.vocabapp.ui.theme.VocabTheme
 import com.example.vocabapp.ui.theme.glassEdge
-import com.example.vocabapp.ui.theme.navBarContainerColor
-import com.example.vocabapp.ui.theme.navBarItemColors
 import com.example.vocabapp.ui.theme.pressClickable
 import com.example.vocabapp.ui.theme.screenTransition
-import com.example.vocabapp.ui.theme.tabTransition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,6 +126,11 @@ perseverance,毅力,Perseverance leads to success."""
 /** 应用内页面路由，配合返回栈实现系统返回键逐级返回 */
 private sealed interface AppRoute {
     data object Home : AppRoute
+    data object Decks : AppRoute
+    data object Study : AppRoute
+    data object Review : AppRoute
+    data object Stats : AppRoute
+    data object Settings : AppRoute
     data class DeckDetail(val deckId: String) : AppRoute
     data object GroupList : AppRoute
     data class GroupDetail(val groupId: String) : AppRoute
@@ -146,23 +147,17 @@ private sealed interface AppRoute {
 fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var backStack by remember {
         mutableStateOf(
-            if (initialTab == ReviewNotifier.TAB_DUE_LIST) {
-                listOf(AppRoute.Home, AppRoute.DueList)
-            } else {
-                listOf(AppRoute.Home)
+            when (initialTab) {
+                ReviewNotifier.TAB_DUE_LIST -> listOf(AppRoute.Home, AppRoute.DueList)
+                ReviewNotifier.TAB_DAILY_REVIEW -> listOf(AppRoute.Home, AppRoute.Review)
+                else -> listOf(AppRoute.Home)
             }
         )
     }
     val route = backStack.last()
     var showImportDialog by remember { mutableStateOf(false) }
     var deckToDelete by remember { mutableStateOf<Deck?>(null) }
-    var currentTab by remember {
-        mutableStateOf(
-            if (initialTab == ReviewNotifier.TAB_DAILY_REVIEW ||
-                initialTab == ReviewNotifier.TAB_DUE_LIST
-            ) 2 else 0
-        )
-    }
+    var showSplash by remember { mutableStateOf(true) }
     var studyDeckId by remember { mutableStateOf<String?>(null) }
     var studyMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
     var selfTestEnabled by remember { mutableStateOf(true) }
@@ -210,6 +205,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var lastBackPress by remember { mutableLongStateOf(0L) }
     BackHandler {
         when {
+            showSplash -> Unit
             showImportDialog -> showImportDialog = false
             deckToDelete != null -> deckToDelete = null
             backStack.size > 1 -> goBack()
@@ -436,10 +432,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 onStartReview = { startReview(it) },
                 onPlayAudio = ::playWordAudio,
                 onBack = ::goBack,
-                onGoToStudy = {
-                    goBack()
-                    currentTab = 1
-                }
+                onGoToStudy = { navigateTo(AppRoute.Study) }
             )
 
             is AppRoute.DeckDetail -> {
@@ -454,172 +447,138 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 }
             }
 
-            else -> Scaffold(
-                containerColor = Color.Transparent,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                topBar = {
-                    TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                        title = {
-                            Text(
-                                when (currentTab) {
-                                    0 -> "我的词库"
-                                    1 -> "背单词"
-                                    2 -> "今日巩固"
-                                    3 -> "学习统计"
-                                    else -> "设置"
-                                }
-                            )
-                        },
-                        actions = {
-                            if (currentTab == 0) {
-                                TextButton(onClick = { showImportDialog = true }) {
-                                    Icon(
-                                        Icons.Default.FileUpload,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("上传词库")
-                                }
-                            }
-                        }
-                    )
-                },
-                bottomBar = {
-                    val barShape = RoundedCornerShape(24.dp)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        NavigationBar(
-                            modifier = Modifier.clip(barShape).glassEdge(barShape, emphasized = true),
-                            containerColor = navBarContainerColor(),
-                            contentColor = if (darkTheme) Color(0xFFDCE3FF) else MaterialTheme.colorScheme.onSurface,
-                            tonalElevation = 0.dp
-                        ) {
-                            NavigationBarItem(
-                                selected = currentTab == 0,
-                                onClick = { currentTab = 0 },
-                                icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
-                                label = { Text("词库") },
-                                colors = navBarItemColors()
-                            )
-                            NavigationBarItem(
-                                selected = currentTab == 1,
-                                onClick = { currentTab = 1 },
-                                icon = { Icon(Icons.Default.School, contentDescription = null) },
-                                label = { Text("背单词") },
-                                colors = navBarItemColors()
-                            )
-                            NavigationBarItem(
-                                selected = currentTab == 2,
-                                onClick = { currentTab = 2 },
-                                icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) },
-                                label = { Text("今日巩固") },
-                                colors = navBarItemColors()
-                            )
-                            NavigationBarItem(
-                                selected = currentTab == 3,
-                                onClick = { currentTab = 3 },
-                                icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                                label = { Text("统计") },
-                                colors = navBarItemColors()
-                            )
-                            NavigationBarItem(
-                                selected = currentTab == 4,
-                                onClick = { currentTab = 4 },
-                                icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                label = { Text("设置") },
-                                colors = navBarItemColors()
-                            )
-                        }
+            AppRoute.Home -> HomeScreen(
+                decks = viewModel.decks.value,
+                progress = viewModel.progress.value,
+                dueCount = dueWords.size,
+                levelInfo = levelInfo,
+                snackbarHostState = snackbarHostState,
+                onPlayAudio = ::playWordAudio,
+                onOpenRecite = { navigateTo(AppRoute.Study) },
+                onOpenReview = { navigateTo(AppRoute.Review) },
+                onOpenDecks = { navigateTo(AppRoute.Decks) },
+                onOpenStats = { navigateTo(AppRoute.Stats) },
+                onOpenSettings = { navigateTo(AppRoute.Settings) }
+            )
+
+            AppRoute.Decks -> MainScaffold(
+                title = "词库",
+                onBack = ::goBack,
+                snackbarHostState = snackbarHostState,
+                actions = {
+                    TextButton(onClick = { showImportDialog = true }) {
+                        Icon(
+                            Icons.Default.FileUpload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("上传词库")
                     }
                 }
             ) { padding ->
-                AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = { tabTransition() },
-                    label = "tabTransition"
-                ) { tab ->
-                when (tab) {
-                    0 -> DeckListScreen(
-                        decks = viewModel.decks.value,
-                        padding = padding,
-                        onUploadClick = { showImportDialog = true },
-                        onDeckClick = { navigateTo(AppRoute.DeckDetail(it.id)) },
-                        onDeleteClick = { deckToDelete = it }
-                    )
+                DeckListScreen(
+                    decks = viewModel.decks.value,
+                    padding = padding,
+                    onUploadClick = { showImportDialog = true },
+                    onDeckClick = { navigateTo(AppRoute.DeckDetail(it.id)) },
+                    onDeleteClick = { deckToDelete = it }
+                )
+            }
 
-                    1 -> StudyScreen(
-                        decks = viewModel.decks.value,
-                        selectedDeck = studyDeck,
-                        onSelectDeck = { studyDeckId = it.id },
-                        mode = studyMode,
-                        onSelectMode = { studyMode = it },
-                        progress = viewModel.progress.value,
-                        selfTestEnabled = selfTestEnabled,
-                        onSelfTestChange = { selfTestEnabled = it },
-                        onStartQuiz = { studyDeck?.let { navigateTo(AppRoute.Quiz(QuizConfig(it, studyMode))) } },
-                        onStartRecite = { navigateTo(AppRoute.ReciteSetup) },
-                        groupCount = viewModel.groups.value.size,
-                        onOpenGroups = { navigateTo(AppRoute.GroupList) },
-                        levelInfo = levelInfo,
-                        onOpenPk = { navigateTo(AppRoute.Pk) },
-                        onOpenCheck = { navigateTo(AppRoute.Check) },
-                        onGoToDecks = { currentTab = 0 },
-                        padding = padding
-                    )
+            AppRoute.Study -> MainScaffold(
+                title = "背诵",
+                onBack = ::goBack,
+                snackbarHostState = snackbarHostState
+            ) { padding ->
+                StudyScreen(
+                    decks = viewModel.decks.value,
+                    selectedDeck = studyDeck,
+                    onSelectDeck = { studyDeckId = it.id },
+                    mode = studyMode,
+                    onSelectMode = { studyMode = it },
+                    progress = viewModel.progress.value,
+                    selfTestEnabled = selfTestEnabled,
+                    onSelfTestChange = { selfTestEnabled = it },
+                    onStartQuiz = { studyDeck?.let { navigateTo(AppRoute.Quiz(QuizConfig(it, studyMode))) } },
+                    onStartRecite = { navigateTo(AppRoute.ReciteSetup) },
+                    groupCount = viewModel.groups.value.size,
+                    onOpenGroups = { navigateTo(AppRoute.GroupList) },
+                    levelInfo = levelInfo,
+                    onOpenPk = { navigateTo(AppRoute.Pk) },
+                    onOpenCheck = { navigateTo(AppRoute.Check) },
+                    onGoToDecks = { navigateTo(AppRoute.Decks) },
+                    padding = padding
+                )
+            }
 
-                    2 -> DailyReviewScreen(
-                        decks = allLearnDecks,
-                        progress = viewModel.progress.value,
-                        settings = viewModel.pushSettings.value,
-                        onTogglePush = { updatePush(it) },
-                        onTimeChange = { hour, minute ->
-                            viewModel.updatePushSettings(
-                                viewModel.pushSettings.value.copy(hour = hour, minute = minute)
-                            )
-                        },
-                        onTestNotification = { viewModel.sendTestNotification() },
-                        onOpenDueList = { navigateTo(AppRoute.DueList) },
-                        onStartReview = { startReview(it) },
-                        onGoToStudy = { currentTab = 1 },
-                        padding = padding
-                    )
+            AppRoute.Review -> MainScaffold(
+                title = "复习",
+                onBack = ::goBack,
+                snackbarHostState = snackbarHostState
+            ) { padding ->
+                DailyReviewScreen(
+                    decks = allLearnDecks,
+                    progress = viewModel.progress.value,
+                    settings = viewModel.pushSettings.value,
+                    onTogglePush = { updatePush(it) },
+                    onTimeChange = { hour, minute ->
+                        viewModel.updatePushSettings(
+                            viewModel.pushSettings.value.copy(hour = hour, minute = minute)
+                        )
+                    },
+                    onTestNotification = { viewModel.sendTestNotification() },
+                    onOpenDueList = { navigateTo(AppRoute.DueList) },
+                    onStartReview = { startReview(it) },
+                    onGoToStudy = { navigateTo(AppRoute.Study) },
+                    padding = padding
+                )
+            }
 
-                    3 -> StatsScreen(
-                        stats = learningStats,
-                        levelInfo = levelInfo,
-                        dueCount = dueWords.size,
-                        onOpenDueList = { navigateTo(AppRoute.DueList) },
-                        onGoToStudy = { currentTab = 1 },
-                        padding = padding
-                    )
+            AppRoute.Stats -> MainScaffold(
+                title = "学习统计",
+                onBack = ::goBack,
+                snackbarHostState = snackbarHostState
+            ) { padding ->
+                StatsScreen(
+                    stats = learningStats,
+                    levelInfo = levelInfo,
+                    dueCount = dueWords.size,
+                    onOpenDueList = { navigateTo(AppRoute.DueList) },
+                    onGoToStudy = { navigateTo(AppRoute.Study) },
+                    padding = padding
+                )
+            }
 
-                    else -> SettingsScreen(
-                        settings = viewModel.appSettings.value,
-                        onThemeModeChange = viewModel::setThemeMode,
-                        onFontScaleChange = viewModel::updateFontScale,
-                        onPickImage = { imagePicker.launch(arrayOf("image/*")) },
-                        onClearImage = viewModel::clearBackgroundImage,
-                        onAddMusic = { musicPicker.launch(arrayOf("audio/*")) },
-                        onSelectTrack = viewModel::selectMusic,
-                        onRemoveTrack = { index ->
-                            viewModel.appSettings.value.musicTracks.getOrNull(index)
-                                ?.let { viewModel.removeBackgroundMusic(it.id) }
-                        },
-                        onMusicEnabledChange = viewModel::setMusicEnabled,
-                        onMusicPlayModeChange = viewModel::setMusicPlayMode,
-                        onClearAllMusic = viewModel::clearBackgroundMusic,
-                        onAutoPlayAudioChange = viewModel::setAutoPlayWordAudio,
-                        defaultReciteCount = viewModel.appSettings.value.defaultReciteCount,
-                        defaultQuizMode = runCatching {
-                            StudyMode.valueOf(viewModel.appSettings.value.defaultQuizMode)
-                        }.getOrDefault(StudyMode.RECOGNIZE),
-                        onDefaultReciteCountChange = viewModel::setDefaultReciteCount,
-                        onDefaultQuizModeChange = viewModel::setDefaultQuizMode,
-                        padding = padding
-                    )
-                }
-                }
+            AppRoute.Settings -> MainScaffold(
+                title = "设置",
+                onBack = ::goBack,
+                snackbarHostState = snackbarHostState
+            ) { padding ->
+                SettingsScreen(
+                    settings = viewModel.appSettings.value,
+                    onThemeModeChange = viewModel::setThemeMode,
+                    onFontScaleChange = viewModel::updateFontScale,
+                    onPickImage = { imagePicker.launch(arrayOf("image/*")) },
+                    onClearImage = viewModel::clearBackgroundImage,
+                    onAddMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                    onSelectTrack = viewModel::selectMusic,
+                    onRemoveTrack = { index ->
+                        viewModel.appSettings.value.musicTracks.getOrNull(index)
+                            ?.let { viewModel.removeBackgroundMusic(it.id) }
+                    },
+                    onMusicEnabledChange = viewModel::setMusicEnabled,
+                    onMusicPlayModeChange = viewModel::setMusicPlayMode,
+                    onClearAllMusic = viewModel::clearBackgroundMusic,
+                    onAutoPlayAudioChange = viewModel::setAutoPlayWordAudio,
+                    defaultReciteCount = viewModel.appSettings.value.defaultReciteCount,
+                    defaultQuizMode = runCatching {
+                        StudyMode.valueOf(viewModel.appSettings.value.defaultQuizMode)
+                    }.getOrDefault(StudyMode.RECOGNIZE),
+                    onDefaultReciteCountChange = viewModel::setDefaultReciteCount,
+                    onDefaultQuizModeChange = viewModel::setDefaultQuizMode,
+                    padding = padding
+                )
             }
         }
         }
@@ -641,6 +600,9 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     )
                 }
             }
+        }
+        if (showSplash) {
+            LaunchSplash(darkTheme = darkTheme, onDismiss = { showSplash = false })
         }
         }
 
@@ -673,6 +635,39 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MainScaffold(
+    title: String,
+    onBack: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit
+) {
+    Scaffold(
+        containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                title = {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = actions
+            )
+        }
+    ) { padding -> content(padding) }
+}
+
 @Composable
 private fun DeckListScreen(
     decks: List<Deck>,
@@ -681,18 +676,84 @@ private fun DeckListScreen(
     onDeckClick: (Deck) -> Unit,
     onDeleteClick: (Deck) -> Unit
 ) {
-    if (decks.isEmpty()) {
+    val builtIn = remember(decks) { decks.filter { it.isBuiltIn } }
+    val imported = remember(decks) { decks.filterNot { it.isBuiltIn } }
+    if (builtIn.isEmpty() && imported.isEmpty()) {
         EmptyDecksState(padding, onUploadClick)
         return
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        itemsIndexed(decks, key = { _, deck -> deck.id }) { _, deck ->
-            DeckCard(deck, onDeckClick, onDeleteClick)
+        item {
+            DeckGroupHeader("内置词库", builtIn.size, "软件自带词书 · 只读")
         }
+        itemsIndexed(builtIn, key = { _, deck -> deck.id }) { _, deck ->
+            DeckCard(deck, onDeckClick, onDelete = {})
+        }
+        item {
+            Spacer(Modifier.height(8.dp))
+            DeckGroupHeader("导入词库", imported.size, "自行上传的词库 · 可删除")
+        }
+        if (imported.isEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "还没有导入词库",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FilledTonalButton(onClick = onUploadClick) {
+                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("上传单词库")
+                        }
+                    }
+                }
+            }
+        } else {
+            itemsIndexed(imported, key = { _, deck -> deck.id }) { _, deck ->
+                DeckCard(deck, onDeckClick, onDeleteClick)
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun DeckGroupHeader(title: String, count: Int, subtitle: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "$title · $count",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.width(36.dp),
+            thickness = 2.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+        )
     }
 }
 

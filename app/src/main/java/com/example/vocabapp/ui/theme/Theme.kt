@@ -130,30 +130,6 @@ private val AppDarkColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6)
 )
 
-/** 底部导航栏专用配色，避免深色透明叠加导致几乎看不见 */
-private val DarkNavContainer = Color(0xFF242A40).copy(alpha = 0.96f)
-private val LightNavContainer = Color(0xFFFFFFFF).copy(alpha = 0.92f)
-private val DarkNavActive = Color(0xFFDCE3FF)
-private val DarkNavInactive = Color(0xFFB4BCD4)
-private val DarkNavIndicator = Color(0xFF7186F5).copy(alpha = 0.38f)
-private val LightNavIndicator = Color(0xFF6E82FF).copy(alpha = 0.22f)
-
-@Composable
-fun navBarContainerColor(): Color = if (LocalAppDarkTheme.current) DarkNavContainer else LightNavContainer
-
-@Composable
-fun navBarItemColors(): androidx.compose.material3.NavigationBarItemColors {
-    val dark = LocalAppDarkTheme.current
-    val scheme = MaterialTheme.colorScheme
-    return androidx.compose.material3.NavigationBarItemDefaults.colors(
-        selectedIconColor = if (dark) DarkNavActive else scheme.primary,
-        selectedTextColor = if (dark) DarkNavActive else scheme.primary,
-        indicatorColor = if (dark) DarkNavIndicator else LightNavIndicator,
-        unselectedIconColor = if (dark) DarkNavInactive else scheme.onSurfaceVariant,
-        unselectedTextColor = if (dark) DarkNavInactive else scheme.onSurfaceVariant
-    )
-}
-
 private fun TextStyle.styled(
     factor: Float,
     weight: FontWeight? = null,
