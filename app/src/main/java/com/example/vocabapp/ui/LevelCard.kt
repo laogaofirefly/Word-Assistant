@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.LevelInfo
+import com.example.vocabapp.ui.theme.EaseOutExpo
 import com.example.vocabapp.ui.theme.glassEdge
 
 /** 等级进度卡片：显示称号、等级、当前经验与今日通过背单词获得的经验 */
@@ -38,7 +39,7 @@ fun LevelCard(
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = info.progress.coerceIn(0f, 1f),
-        animationSpec = tween(320),
+        animationSpec = tween(420, easing = EaseOutExpo),
         label = "levelProgress"
     )
     Card(

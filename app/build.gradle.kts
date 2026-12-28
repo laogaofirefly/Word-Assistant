@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.vocabapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 23
-        versionName = "0.15.0"
+        versionCode = 24
+        versionName = "0.16.0"
     }
 
     // 固定 debug 签名密钥，保证本地与 GitHub Actions 每次编译出的 APK 签名一致，可直接覆盖安装

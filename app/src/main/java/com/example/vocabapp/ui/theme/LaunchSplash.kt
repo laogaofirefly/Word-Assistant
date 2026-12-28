@@ -1,6 +1,5 @@
 package com.example.vocabapp.ui.theme
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -48,27 +47,27 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
 
     val overlayAlpha by animateFloatAsState(
         targetValue = if (leaving) 0f else 1f,
-        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        animationSpec = tween(300, easing = if (leaving) EaseInCubic else EaseOutExpo),
         label = "splashFade"
     )
     val contentAlpha by animateFloatAsState(
         targetValue = if (entered && !leaving) 1f else 0f,
-        animationSpec = tween(420, easing = FastOutSlowInEasing),
+        animationSpec = tween(420, easing = EaseOutExpo),
         label = "splashContent"
     )
     val logoScale by animateFloatAsState(
         targetValue = if (entered && !leaving) 1f else 0.72f,
-        animationSpec = tween(520, easing = FastOutSlowInEasing),
+        animationSpec = floatSpring(dampingRatio = 0.52f, stiffness = 250f),
         label = "splashLogo"
     )
     val titleOffset by animateDpAsState(
         targetValue = if (entered && !leaving) 0.dp else 18.dp,
-        animationSpec = tween(440, easing = FastOutSlowInEasing),
+        animationSpec = dpSpring(dampingRatio = 0.78f, stiffness = 180f),
         label = "splashTitle"
     )
     val progress by animateFloatAsState(
         targetValue = if (entered && !leaving) 1f else 0f,
-        animationSpec = tween(980, easing = FastOutSlowInEasing),
+        animationSpec = tween(980, easing = EaseInOutCubic),
         label = "splashProgress"
     )
 

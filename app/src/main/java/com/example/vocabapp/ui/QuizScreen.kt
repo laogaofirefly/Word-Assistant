@@ -60,6 +60,8 @@ import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.EaseInOutCubic
+import com.example.vocabapp.ui.theme.EaseOutExpo
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.cardTransition
 import com.example.vocabapp.ui.theme.glassEdge
@@ -237,7 +239,7 @@ private fun QuizFlow(
         val item = items[index]
         val animatedProgress by animateFloatAsState(
             targetValue = if (words.isEmpty()) 0f else (index + 1).toFloat() / words.size,
-            animationSpec = tween(260),
+            animationSpec = tween(420, easing = EaseOutExpo),
             label = "quizProgress"
         )
         val word = item.word
@@ -511,7 +513,11 @@ private fun ChoiceOptionCard(
         OptionVisualState.DIMMED -> MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
         OptionVisualState.DEFAULT -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val containerColor by animateColorAsState(targetColor, tween(220), label = "optionColor")
+    val containerColor by animateColorAsState(
+        targetColor,
+        tween(260, easing = EaseInOutCubic),
+        label = "optionColor"
+    )
     Card(
         modifier = Modifier
             .fillMaxWidth()

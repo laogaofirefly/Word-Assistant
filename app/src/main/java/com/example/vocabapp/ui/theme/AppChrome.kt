@@ -3,6 +3,7 @@ package com.example.vocabapp.ui.theme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -106,8 +107,9 @@ fun AppTopBar(
 fun PageEnter(content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = true,
-        enter = fadeIn(animationSpec = tween(240)) +
-            slideInVertically(animationSpec = tween(260)) { it / 26 }
+        enter = fadeIn(animationSpec = tween(220, easing = EaseOutExpo)) +
+            slideInVertically(animationSpec = tween(280, easing = EaseOutExpo)) { it / 22 } +
+            scaleIn(animationSpec = tween(280, easing = EaseOutExpo), initialScale = 0.98f)
     ) {
         content()
     }

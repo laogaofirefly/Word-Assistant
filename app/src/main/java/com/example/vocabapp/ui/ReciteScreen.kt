@@ -44,6 +44,7 @@ import com.example.vocabapp.data.ProficiencyCalculator
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.EaseOutExpo
 import com.example.vocabapp.ui.theme.SmoothProgress
 import com.example.vocabapp.ui.theme.cardTransition
 import com.example.vocabapp.ui.theme.glassEdge
@@ -91,7 +92,7 @@ fun ReciteScreen(
             RecitePhase.RECALL -> if (learnedTotal == 0) 1f else rememberedUnits.toFloat() / learnedTotal
             RecitePhase.DONE -> 1f
         },
-        animationSpec = tween(260),
+        animationSpec = tween(420, easing = EaseOutExpo),
         label = "reciteProgress"
     )
 

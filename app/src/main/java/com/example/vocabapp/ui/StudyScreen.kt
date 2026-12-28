@@ -52,6 +52,7 @@ import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.progressKeyForDeck
+import com.example.vocabapp.ui.theme.EaseInOutCubic
 import com.example.vocabapp.ui.theme.SectionTitle
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
@@ -401,7 +402,7 @@ private fun ModeCard(
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         },
-        animationSpec = tween(220),
+        animationSpec = tween(260, easing = EaseInOutCubic),
         label = "modeCardColor"
     )
     Card(

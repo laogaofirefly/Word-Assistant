@@ -106,6 +106,8 @@ import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.notification.ReviewNotifier
 import com.example.vocabapp.notification.WordAudioPlayer
+import com.example.vocabapp.ui.theme.EaseInCubic
+import com.example.vocabapp.ui.theme.EaseOutExpo
 import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.LaunchSplash
@@ -621,8 +623,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         }
         AnimatedVisibility(
             visible = viewModel.decks.value.isEmpty(),
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(280))
+            enter = fadeIn(tween(160, easing = EaseOutExpo)),
+            exit = fadeOut(tween(260, easing = EaseInCubic))
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(
