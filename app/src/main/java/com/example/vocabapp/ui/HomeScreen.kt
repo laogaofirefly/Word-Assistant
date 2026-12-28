@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -108,7 +109,7 @@ fun HomeScreen(
                     GlassIconButton(Icons.Default.FolderOpen, "词库", onOpenDecks)
                     Spacer(Modifier.width(4.dp))
                     Box {
-                        GlassIconButton(Icons.Default.MoreVert, "更多") { menuExpanded = true }
+                        GlassIconButton(Icons.Default.MoreVert, "更多", onClick = { menuExpanded = true })
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }

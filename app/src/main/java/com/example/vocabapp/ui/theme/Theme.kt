@@ -2,11 +2,6 @@ package com.example.vocabapp.ui.theme
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -222,26 +217,12 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(backgroundPath, bounds)
-                // 背景仅作模糊底图，按较小分辨率解码并在后台一次性预模糊，避免每帧 GPU 实时模糊
-                val sample = maxOf(1, kotlin.math.ceil(maxOf(bounds.outWidth, bounds.outHeight) / 720.0).toInt())
-                val raw = BitmapFactory.decodeFile(
+                // 背景仅作模糊底图：低分辨率解码后由渲染器平滑放大，避免每帧 GPU 实时模糊
+                val sample = maxOf(1, kotlin.math.ceil(maxOf(bounds.outWidth, bounds.outHeight) / 320.0).toInt())
+                BitmapFactory.decodeFile(
                     backgroundPath,
                     BitmapFactory.Options().apply { inSampleSize = sample }
                 )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val out = Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888)
-                    val canvas = Canvas(out)
-                    val paint = Paint().apply {
-                        renderEffect = RenderEffect.createBlurEffect(
-                            10f, 10f, Shader.TileMode.CLAMP
-                        )
-                    }
-                    canvas.drawBitmap(raw, 0f, 0f, paint)
-                    raw.recycle()
-                    out
-                } else {
-                    raw
-                }
             }.getOrNull()
         }
     }
