@@ -449,14 +449,14 @@ object PronunciationCoach {
         }
         return sqrt(prev[m] / (n + m))
     }
+}
 
-    private fun rms(buf: ShortArray, len: Int): Float {
-        if (len <= 0) return 0f
-        var sum = 0.0
-        for (i in 0 until len) {
-            val v = buf[i] / 32768.0
-            sum += v * v
-        }
-        return sqrt(sum / len).toFloat()
+private fun rms(buf: ShortArray, len: Int): Float {
+    if (len <= 0) return 0f
+    var sum = 0.0
+    for (i in 0 until len) {
+        val v = buf[i] / 32768.0
+        sum += v * v
     }
+    return sqrt(sum / len).toFloat()
 }
