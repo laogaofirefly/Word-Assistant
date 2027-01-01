@@ -505,9 +505,9 @@ fun PronunciationScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("语音识别核对")
                     }
-                    if (recognitionResult != null) {
+                    recognitionResult?.let { resultText ->
                         Text(
-                            recognitionResult,
+                            resultText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             textAlign = TextAlign.Center
