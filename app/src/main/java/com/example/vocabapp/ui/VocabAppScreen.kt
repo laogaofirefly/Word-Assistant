@@ -148,6 +148,7 @@ private sealed interface AppRoute {
     data object DueList : AppRoute
     data object ReciteSetup : AppRoute
     data class Recite(val config: ReciteConfig) : AppRoute
+    data object Pronunciation : AppRoute
     data object FreeBrowseSetup : AppRoute
     data class FreeBrowse(val deck: Deck) : AppRoute
     data class Quiz(val config: QuizConfig) : AppRoute
@@ -205,6 +206,10 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     fun playWordAudio(word: String) {
         viewModel.pauseMusic()
         WordAudioPlayer.play(context, word, onFinished = { viewModel.resumeMusic() })
+    }
+    fun playWordAudioAtSpeed(word: String, speed: Float) {
+        viewModel.pauseMusic()
+        WordAudioPlayer.play(context, word, speed = speed, onFinished = { viewModel.resumeMusic() })
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -410,6 +415,13 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 )
             }
 
+            AppRoute.Pronunciation -> PronunciationScreen(
+                decks = viewModel.decks.value,
+                groups = viewModel.groups.value,
+                onPlayAudio = { word, speed -> playWordAudioAtSpeed(word, speed) },
+                onBack = ::goBack
+            )
+
             AppRoute.FreeBrowseSetup -> FreeBrowseSetupScreen(
                 decks = viewModel.decks.value,
                 groups = viewModel.groups.value,
@@ -545,6 +557,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 onOpenSettings = { navigateTo(AppRoute.Settings) },
                 onOpenGroups = { navigateTo(AppRoute.GroupList) },
                 onOpenFreeBrowse = { navigateTo(AppRoute.FreeBrowseSetup) },
+                onOpenPronunciation = { navigateTo(AppRoute.Pronunciation) },
                 onOpenPk = { navigateTo(AppRoute.Pk) },
                 onOpenCheck = { navigateTo(AppRoute.Check) }
             )

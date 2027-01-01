@@ -9,7 +9,7 @@ import com.example.vocabapp.data.BuiltInDictionary
 object WordAudioPlayer {
     private var player: MediaPlayer? = null
 
-    fun play(context: Context, word: String, onFinished: () -> Unit = {}) {
+    fun play(context: Context, word: String, speed: Float = 1f, onFinished: () -> Unit = {}) {
         val bytes = BuiltInDictionary.audioBytes(context, word)
         stop()
         if (bytes == null) {
@@ -32,7 +32,14 @@ object WordAudioPlayer {
                     return len
                 }
             })
-            mp.setOnPreparedListener { it.start() }
+            mp.setOnPreparedListener { player ->
+                if (speed != 1f) {
+                    runCatching {
+                        player.playbackParams = player.playbackParams.setSpeed(speed)
+                    }
+                }
+                player.start()
+            }
             mp.setOnCompletionListener { stop(); onFinished() }
             mp.setOnErrorListener { _, _, _ -> stop(); onFinished(); true }
             mp.prepareAsync()

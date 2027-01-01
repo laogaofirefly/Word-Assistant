@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -79,6 +80,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenFreeBrowse: () -> Unit,
+    onOpenPronunciation: () -> Unit,
     onOpenPk: () -> Unit,
     onOpenCheck: () -> Unit
 ) {
@@ -121,6 +123,10 @@ fun HomeScreen(
                             MenuItem(Icons.Default.PlayArrow, "自由刷词") {
                                 menuExpanded = false
                                 onOpenFreeBrowse()
+                            }
+                            MenuItem(Icons.Default.Mic, "读音纠错") {
+                                menuExpanded = false
+                                onOpenPronunciation()
                             }
                             HorizontalDivider()
                             MenuItem(Icons.Default.SportsEsports, "局域网 PK") {
