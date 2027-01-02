@@ -18,20 +18,20 @@ import java.io.File
 import java.util.Locale
 
 /**
- * 完全离线的图片单词识别：Tesseract4Android + eng/chi_sim 快速训练数据。
+ * 完全离线的图片单词识别：ML Kit（Google 官方，中文+英文模型随包内置）为主，
+ * Tesseract4Android + eng/chi_sim 训练数据兜底。
  *
- * 识别前会做两件事提升成功率：
- * 1. 方向检测——用缩小图在 0/90/180/270 度各识别一次，按「英文单词密度」选出正确朝向，
- *    解决手机横拍导致文字竖排而识别失败的问题；
- * 2. 图像增强——灰度化 + 放大（最长边约 3000px），让手写/印刷小字更清晰。
+ * 优先用 ML Kit 识别（按 EXIF 方向校正，词条过少时再顺时针 90 度重试以应对横拍），
+ * 结果为空再回退到 Tesseract 的「方向检测 + 灰度放大增强」流程。
  *
- * 说明：Tesseract 是印刷体引擎，对手写体（尤其手写中文）仍有能力上限；
+ * 说明：离线引擎对模糊手写（尤其手写中文）仍有能力上限；
  * 高精度手写识别请走云端通道（CloudOcrClient）。
  */
 object ImageWordRecognizer {
     private const val LANGUAGES = "eng+chi_sim"
     private const val FULL_EDGE = 3000
     private const val DETECT_EDGE = 640
+    private const val MLKIT_EDGE = 2000
     private val headerWords = setOf("word", "words", "meaning", "translation", "example", "单词", "释义", "中文", "意思", "词汇")
 
     /** 首次使用时把 assets 中的训练数据复制到私有目录 */
@@ -55,16 +55,47 @@ object ImageWordRecognizer {
     }
 
     suspend fun recognize(context: Context, uri: Uri): List<Word> = withContext(Dispatchers.IO) {
+        // 1. 优先 ML Kit：印刷体/清晰手写/中英文混排更强，自动语言检测
+        val mlResult = recognizeWithMlKit(context, uri)
+        if (mlResult.isNotEmpty()) return@withContext mlResult
+        // 2. 兜底 Tesseract：方向检测 + 灰度放大增强
+        recognizeWithTesseract(context, uri)
+    }
+
+    private suspend fun recognizeWithMlKit(context: Context, uri: Uri): List<Word> {
+        val bitmap = loadBitmap(context, uri, MLKIT_EDGE) ?: return emptyList()
+        try {
+            val exifRot = MlKitTextRecognizer.exifRotation(context, uri)
+            // 先按 EXIF 方向识别；词条过少时再顺时针 90 度重试（应对横拍但无 EXIF 方向信息）
+            val attempts = if (exifRot == 0) listOf(0, 90) else listOf(exifRot, (exifRot + 90) % 360)
+            var best = emptyList<Word>()
+            for (rot in attempts) {
+                val text = MlKitTextRecognizer.recognize(bitmap, rot) ?: continue
+                val words = parseWords(text)
+                if (words.size > best.size) best = words
+                if (best.size >= 3) break
+            }
+            return best
+        } catch (e: Exception) {
+            return emptyList()
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private fun recognizeWithTesseract(context: Context, uri: Uri): List<Word> {
         ensureTessData(context)
         val targetDir = File(context.filesDir, "tessdata")
         if (!File(targetDir, "eng.traineddata").exists() ||
             !File(targetDir, "chi_sim.traineddata").exists()
-        ) return@withContext emptyList()
+        ) return emptyList()
 
-        val full = loadBitmap(context, uri, FULL_EDGE) ?: return@withContext emptyList()
+        val full = loadBitmap(context, uri, FULL_EDGE) ?: return emptyList()
         val api = TessBaseAPI()
-        try {
-            if (!api.init(context.filesDir.absolutePath, LANGUAGES)) return@withContext emptyList()
+        return try {
+            if (!api.init(context.filesDir.absolutePath, LANGUAGES)) {
+                throw IllegalStateException("tessdata init failed")
+            }
             api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
 
             // 1. 方向检测（缩小图，快速）

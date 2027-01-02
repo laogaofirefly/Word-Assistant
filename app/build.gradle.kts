@@ -11,8 +11,13 @@ android {
         applicationId = "com.example.vocabapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 43
-        versionName = "0.35.0"
+        versionCode = 44
+        versionName = "0.36.0"
+
+        // 只打包手机/平板通用的 arm 架构，去掉 x86/x86_64 模拟器库，控制 ML Kit 模型体积
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     // 固定 debug 签名密钥，保证本地与 GitHub Actions 每次编译出的 APK 签名一致，可直接覆盖安装
@@ -76,7 +81,10 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    // 离线图片文字识别引擎（Tesseract4Android + eng/chi_sim 训练数据随包内置）
+    // 离线图片文字识别引擎：ML Kit（中文+英文模型随包内置，不依赖 Google 服务）为主，
+    // Tesseract4Android + eng/chi_sim 训练数据作为兜底
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation(files("libs/tesseract4android-4.8.0.aar"))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
