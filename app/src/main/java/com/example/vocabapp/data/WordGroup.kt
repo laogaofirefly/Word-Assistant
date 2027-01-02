@@ -59,6 +59,9 @@ class GroupRepository(private val context: Context) {
                 if (w.phonetic != null) jo.put("phonetic", w.phonetic)
                 if (w.fullMeaning != null) jo.put("fullMeaning", w.fullMeaning)
                 if (w.hasAudio) jo.put("hasAudio", true)
+                if (w.isImportant) jo.put("isImportant", true)
+                if (w.imagePath != null) jo.put("imagePath", w.imagePath)
+                if (w.audioPath != null) jo.put("audioPath", w.audioPath)
                 words.put(jo)
             }
             g.put("words", words)
@@ -84,7 +87,10 @@ class GroupRepository(private val context: Context) {
                 example = w.optString("example").takeIf { it.isNotEmpty() },
                 phonetic = w.optString("phonetic").takeIf { it.isNotEmpty() },
                 fullMeaning = w.optString("fullMeaning").takeIf { it.isNotEmpty() },
-                hasAudio = w.optBoolean("hasAudio", false)
+                hasAudio = w.optBoolean("hasAudio", false),
+                isImportant = w.optBoolean("isImportant", false),
+                imagePath = w.optString("imagePath").takeIf { it.isNotEmpty() && File(it).exists() },
+                audioPath = w.optString("audioPath").takeIf { it.isNotEmpty() && File(it).exists() }
             )
         }
         return WordGroup(

@@ -108,7 +108,7 @@ private sealed interface CreateRoute {
 fun DeckCreateScreen(
     onSaveDeck: (String, List<Word>) -> Unit,
     onSaveAudio: suspend (Uri) -> String?,
-    onPlayAudio: (String) -> Unit,
+    onPlayAudio: (String, String?) -> Unit,
     onBack: () -> Unit
 ) {
     var route by remember { mutableStateOf<CreateRoute>(CreateRoute.Choose) }
@@ -321,7 +321,7 @@ private fun RegularCreateScreen(
     words: List<Word>,
     onWordsChange: (List<Word>) -> Unit,
     onSaveAudio: suspend (Uri) -> String?,
-    onPlayAudio: (String) -> Unit,
+    onPlayAudio: (String, String?) -> Unit,
     onCreate: (List<Word>) -> Unit,
     onBack: () -> Unit
 ) {
@@ -450,7 +450,7 @@ private fun RegularCreateScreen(
                 }
                 if (audioPath != null) {
                     Spacer(Modifier.width(8.dp))
-                    IconButton(onClick = { onPlayAudio(word) }) {
+                    IconButton(onClick = { onPlayAudio(word, audioPath) }) {
                         Icon(Icons.Default.PlayArrow, contentDescription = "试听")
                     }
                     TextButton(onClick = { audioPath = null }) {

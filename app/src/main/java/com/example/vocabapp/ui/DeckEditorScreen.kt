@@ -94,7 +94,7 @@ fun DeckEditorScreen(
     onSaveDeck: (Deck) -> Unit,
     onRenameDeck: (String) -> Unit,
     onExport: (DeckExportFormat, Boolean) -> Unit,
-    onPlayAudio: (String) -> Unit,
+    onPlayAudio: (String, String?) -> Unit,
     onSaveImage: suspend (Uri) -> String?,
     onSaveAudio: suspend (Uri) -> String?,
     onBack: () -> Unit
@@ -469,7 +469,7 @@ private fun WordEditorScreen(
     target: EditorTarget,
     onSave: (EditorTarget) -> Unit,
     onDelete: (() -> Unit)?,
-    onPlayAudio: (String) -> Unit,
+    onPlayAudio: (String, String?) -> Unit,
     onSaveImage: suspend (Uri) -> String?,
     onSaveAudio: suspend (Uri) -> String?,
     onBack: () -> Unit
@@ -658,7 +658,7 @@ private fun WordEditorScreen(
                         }
                         if (audioPath != null) {
                             Spacer(Modifier.width(8.dp))
-                            IconButton(onClick = { onPlayAudio(word) }) {
+                            IconButton(onClick = { onPlayAudio(word.ifBlank { target.draft.word }, audioPath) }) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = "试听")
                             }
                             TextButton(onClick = { audioPath = null }) {

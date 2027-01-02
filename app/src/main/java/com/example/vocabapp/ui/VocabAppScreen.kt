@@ -228,6 +228,15 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             onFinished = { viewModel.resumeMusic() }
         )
     }
+    /** 试听尚未写入词库的草稿音频（编辑/创建页选择音频后立即试听） */
+    fun playCustomAudio(word: String, customPath: String?) {
+        if (customPath == null) {
+            playWordAudio(word)
+            return
+        }
+        viewModel.pauseMusic()
+        WordAudioPlayer.play(context, word, customPath = customPath, onFinished = { viewModel.resumeMusic() })
+    }
     fun playWordAudioAtSpeed(word: String, speed: Float) {
         viewModel.pauseMusic()
         WordAudioPlayer.play(
@@ -594,7 +603,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         onSaveDeck = { viewModel.saveDeck(it) },
                         onRenameDeck = { viewModel.renameDeck(deck.id, it) },
                         onExport = { format, embed -> requestExport(deck, format, embed) },
-                        onPlayAudio = ::playWordAudio,
+                        onPlayAudio = { word, path -> playCustomAudio(word, path) },
                         onSaveImage = { uri -> viewModel.saveWordImage(uri) },
                         onSaveAudio = { uri -> viewModel.saveWordAudio(uri) },
                         onBack = ::goBack
@@ -605,7 +614,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             AppRoute.DeckCreate -> DeckCreateScreen(
                 onSaveDeck = { name, words -> viewModel.createDeck(name, words) },
                 onSaveAudio = { uri -> viewModel.saveWordAudio(uri) },
-                onPlayAudio = ::playWordAudio,
+                onPlayAudio = { word, path -> playCustomAudio(word, path) },
                 onBack = ::goBack
             )
 
