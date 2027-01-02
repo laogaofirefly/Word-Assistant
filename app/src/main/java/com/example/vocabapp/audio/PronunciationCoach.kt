@@ -576,7 +576,7 @@ object PronunciationCoach {
         val mean = DoubleArray(MFCC_DIM)
         val variance = DoubleArray(MFCC_DIM)
         for (f in seq) for (k in 0 until MFCC_DIM) mean[k] += f[k]
-        for (k in 0 until MFCC_DIM) mean[k] /= seq.size
+        for (k in 0 until MFCC_DIM) mean[k] = mean[k] / seq.size
         for (f in seq) {
             for (k in 0 until MFCC_DIM) {
                 val d = f[k] - mean[k]
