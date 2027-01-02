@@ -148,21 +148,29 @@ object ProficiencyCalculator {
         random: Random = Random(System.nanoTime())
     ): List<Choice> {
         val target = words[targetIndex]
-        val targetMeaning = target.meaning.trim().lowercase()
+        // 多义词每次随机抽取一个义项展示，同一轮里的干扰项也各自随机取一个义项
+        val targetMeaning = MeaningVariants.randomVariant(target.meaning, random)
         val others = pool.filter { !it.word.equals(target.word, ignoreCase = true) }.shuffled(random)
-        val distractors = mutableListOf<Word>()
-        val seenMeanings = mutableSetOf<String>(targetMeaning)
+        val distractors = mutableListOf<String>()
+        val usedWords = mutableSetOf(target.word.trim().lowercase())
+        val seenMeanings = mutableSetOf(targetMeaning.trim().lowercase())
         for (w in others) {
-            if (seenMeanings.add(w.meaning.trim().lowercase())) distractors.add(w)
+            val variant = MeaningVariants.randomVariant(w.meaning, random)
+            if (seenMeanings.add(variant.trim().lowercase())) {
+                distractors.add(variant)
+                usedWords.add(w.word.trim().lowercase())
+            }
             if (distractors.size == 4) break
         }
         if (distractors.size < 4) {
             for (w in others) {
                 if (distractors.size >= 4) break
-                if (distractors.none { it.word.equals(w.word, ignoreCase = true) }) distractors.add(w)
+                if (usedWords.add(w.word.trim().lowercase())) {
+                    distractors.add(MeaningVariants.randomVariant(w.meaning, random))
+                }
             }
         }
-        return (listOf(Choice(target.meaning, true)) + distractors.take(4).map { Choice(it.meaning, false) })
+        return (listOf(Choice(targetMeaning, true)) + distractors.take(4).map { Choice(it, false) })
             .shuffled(random)
     }
 

@@ -282,6 +282,8 @@ private fun QuizFlow(
         val choice = choiceAnswer
         val spell = spellAnswer
         val correctOptionIndex = options.indexOfFirst { it.isCorrect }
+        // 拼写题与结果页沿用本题抽到的那个义项，保证与选择题一致
+        val promptMeaning = options.getOrNull(correctOptionIndex)?.text ?: word.meaning
 
         AnimatedContent(
             targetState = index,
@@ -434,7 +436,7 @@ private fun QuizFlow(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Text(
-                        word.meaning,
+                        promptMeaning,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -475,7 +477,7 @@ private fun QuizFlow(
                 FeedbackHeader(spell.correct, if (spell.correct) "拼写正确" else "拼写有误")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "英文：${word.word}  ·  释义：${word.meaning}",
+                        "英文：${word.word}  ·  释义：$promptMeaning",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
