@@ -467,7 +467,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                                     deck = config.deck,
                                     mode = config.quizMode,
                                     items = config.words.map { QuizItem(config.deck.id, it) },
-                                    poolByDeckId = poolByDeckId
+                                    poolByDeckId = poolByDeckId,
+                                    resetProficiency = false
                                 )
                             )
                         )
@@ -560,7 +561,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                                         deck = groupDeck,
                                         mode = studyMode,
                                         items = group.words.map { QuizItem(groupDeck.id, it) },
-                                        poolByDeckId = mapOf(groupDeck.id to group.words)
+                                        poolByDeckId = mapOf(groupDeck.id to group.words),
+                                        resetProficiency = true
                                     )
                                 )
                             )
@@ -692,7 +694,20 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     progress = viewModel.progress.value,
                     selfTestEnabled = selfTestEnabled,
                     onSelfTestChange = { selfTestEnabled = it },
-                    onStartQuiz = { studyDeck?.let { navigateTo(AppRoute.Quiz(QuizConfig(it, studyMode, poolByDeckId = poolByDeckId))) } },
+                    onStartQuiz = {
+                        studyDeck?.let {
+                            navigateTo(
+                                AppRoute.Quiz(
+                                    QuizConfig(
+                                        deck = it,
+                                        mode = studyMode,
+                                        poolByDeckId = poolByDeckId,
+                                        resetProficiency = true
+                                    )
+                                )
+                            )
+                        }
+                    },
                     onStartRecite = { navigateTo(AppRoute.ReciteSetup) },
                     groupCount = viewModel.groups.value.size,
                     onOpenGroups = { navigateTo(AppRoute.GroupList) },

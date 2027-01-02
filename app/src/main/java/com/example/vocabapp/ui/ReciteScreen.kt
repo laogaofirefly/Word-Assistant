@@ -1,8 +1,12 @@
 package com.example.vocabapp.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +48,7 @@ import com.example.vocabapp.data.ProficiencyCalculator
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.EaseInCubic
 import com.example.vocabapp.ui.theme.EaseOutExpo
 import com.example.vocabapp.ui.theme.SmoothProgress
 import com.example.vocabapp.ui.theme.cardTransition
@@ -78,6 +83,8 @@ fun ReciteScreen(
     var index by remember { mutableIntStateOf(0) }
     var queue by remember { mutableStateOf(emptyList<Word>()) }
     var counts by remember { mutableStateOf(reciteProgress) }
+    /** 随机复现时先只显示单词，点「继续」后才揭晓释义与本词结果 */
+    var meaningRevealed by remember { mutableStateOf(false) }
 
     val current = words.getOrNull(index)
     val recallWord = queue.firstOrNull()
@@ -99,10 +106,14 @@ fun ReciteScreen(
     LaunchedEffect(phase, activeWord?.word, autoPlayAudio) {
         if (autoPlayAudio && activeWord != null) onPlayAudio(activeWord.word)
     }
+    LaunchedEffect(phase, recallWord?.word) {
+        meaningRevealed = false
+    }
 
     fun startRecall() {
         val pending = words.filter { (counts[wordKey(it)] ?: 0) < required }.shuffled()
         queue = pending
+        meaningRevealed = false
         phase = if (pending.isEmpty()) RecitePhase.DONE else RecitePhase.RECALL
     }
 
@@ -114,6 +125,7 @@ fun ReciteScreen(
         onUpdateReciteCount(key, nextCount)
         val tail = queue.drop(1)
         queue = if (remembered && nextCount >= required) tail else requeueWord(tail, word)
+        meaningRevealed = false
         if (queue.isEmpty()) phase = RecitePhase.DONE
     }
 
@@ -157,7 +169,7 @@ fun ReciteScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "$completedWords 个单词均已记住 $required 次，准备进入${config.quizMode.title}",
+                        "$completedWords 个单词均已记住 $required 次，下面进行一遍背诵后自测（${config.quizMode.title}）",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -241,24 +253,38 @@ fun ReciteScreen(
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
                                 )
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    PhoneticRow(word, onPlayAudio)
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                HorizontalDivider()
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    word.fullMeaning ?: word.meaning,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    textAlign = TextAlign.Center
-                                )
-                                if (word.example != null) {
-                                    Text(
-                                        word.example,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
+                                // 随机复现时先只出现单词，点「继续」后再揭晓音标、释义与例句
+                                AnimatedVisibility(
+                                    visible = phase == RecitePhase.LEARN || meaningRevealed,
+                                    enter = fadeIn(tween(240, easing = EaseOutExpo)) +
+                                        expandVertically(tween(240, easing = EaseOutExpo)),
+                                    exit = fadeOut(tween(140, easing = EaseInCubic))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                            PhoneticRow(word, onPlayAudio)
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        HorizontalDivider()
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            word.fullMeaning ?: word.meaning,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        if (word.example != null) {
+                                            Text(
+                                                word.example,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
                                 }
                                 if (phase == RecitePhase.RECALL) {
                                     Spacer(Modifier.height(6.dp))
@@ -314,26 +340,40 @@ fun ReciteScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else if (recallWord != null) {
-                        val wordCount = counts[wordKey(recallWord)] ?: 0
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(
-                                onClick = { judge(recallWord, remembered = false) },
-                                modifier = Modifier.weight(1f).height(56.dp)
-                            ) { Text("忘记") }
+                        if (!meaningRevealed) {
                             Button(
-                                onClick = { judge(recallWord, remembered = true) },
-                                modifier = Modifier.weight(1.4f).height(56.dp)
-                            ) {
-                                Text("记住了${if (wordCount + 1 >= required) " · 完成" else " (${wordCount + 1}/$required)"}")
+                                onClick = { meaningRevealed = true },
+                                modifier = Modifier.fillMaxWidth().height(56.dp)
+                            ) { Text("继续") }
+                            Text(
+                                "先回想释义，点「继续」后再判断记住或忘记",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            val wordCount = counts[wordKey(recallWord)] ?: 0
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = { judge(recallWord, remembered = false) },
+                                    modifier = Modifier.weight(1f).height(56.dp)
+                                ) { Text("忘记") }
+                                Button(
+                                    onClick = { judge(recallWord, remembered = true) },
+                                    modifier = Modifier.weight(1.4f).height(56.dp)
+                                ) {
+                                    Text("记住了${if (wordCount + 1 >= required) " · 完成" else " (${wordCount + 1}/$required)"}")
+                                }
                             }
+                            Text(
+                                "随机复现：每个词需连续记住 $required 次，点「忘记」则重新计数并稍后再次出现",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                        Text(
-                            "随机复现：每个词需连续记住 $required 次，点「忘记」则重新计数并稍后再次出现",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }

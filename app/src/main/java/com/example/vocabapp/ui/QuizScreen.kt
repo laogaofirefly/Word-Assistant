@@ -74,7 +74,13 @@ data class QuizConfig(
     val deck: Deck,
     val mode: StudyMode,
     val items: List<QuizItem> = deck.words.map { QuizItem(deck.id, it) },
-    val poolByDeckId: Map<String, List<Word>> = mapOf(deck.id to deck.words)
+    val poolByDeckId: Map<String, List<Word>> = mapOf(deck.id to deck.words),
+    /**
+     * 自测两类：
+     * - false：背诵完成后自动弹出的一遍自测，沿用已有熟练度平滑递推；
+     * - true：用户主动进入的自测，重置本次测过单词的旧熟练度，按本次作答重新定档并安排复习。
+     */
+    val resetProficiency: Boolean = false
 )
 
 private data class ChoiceAnswer(
@@ -142,6 +148,17 @@ private fun QuizFlow(
     var roundResults by remember { mutableStateOf<List<RoundResult>>(emptyList()) }
     var questionStart by remember { mutableLongStateOf(System.nanoTime()) }
     var spellPhaseStart by remember { mutableLongStateOf(System.nanoTime()) }
+    // 本次自测会话内的进度覆盖层：避免 ViewModel 异步落盘延迟导致同一题两阶段读到旧记录
+    var localProgress by remember { mutableStateOf(emptyMap<String, ProgressRecord>()) }
+
+    fun baseProgress(key: String): ProgressRecord =
+        if (config.resetProficiency) localProgress[key] ?: ProgressRecord()
+        else localProgress[key] ?: progress[key] ?: ProgressRecord()
+
+    fun commitProgress(key: String, record: ProgressRecord) {
+        localProgress = localProgress + (key to record)
+        onSaveProgress(key, record)
+    }
 
     // 进入拼写步骤时重置计时起点（choice 由 null 变为非 null 时触发）
     LaunchedEffect(index, choiceAnswer?.correct, config.mode) {
@@ -165,7 +182,7 @@ private fun QuizFlow(
         val elapsedMs = (System.nanoTime() - spellPhaseStart) / 1_000_000L
         val correct = ProficiencyCalculator.isSpellingCorrect(spellInput, currentWord.word)
         val key = progressKeyForDeck(currentItem.deckId, currentWord.word)
-        val prev = progress[key] ?: ProgressRecord()
+        val prev = baseProgress(key)
         val spellStreak = if (correct) prev.spellStreak + 1 else 0
         val spellLevel = ProficiencyCalculator.spellLevel(
             correct, elapsedMs, currentWord.word.length, prev.spellLevel, spellStreak
@@ -185,7 +202,7 @@ private fun QuizFlow(
             reviewCount = nextCount,
             lastTestedAt = now
         )
-        onSaveProgress(
+        commitProgress(
             key,
             baseNext.copy(
                 nextReviewAt = EbbinghausScheduler.nextReviewAt(
@@ -203,7 +220,7 @@ private fun QuizFlow(
         containerColor = Color.Transparent,
         topBar = {
             AppTopBar(
-                title = "自测 · ${config.mode.title}",
+                title = if (config.resetProficiency) "主动自测 · ${config.mode.title}" else "自测 · ${config.mode.title}",
                 subtitle = if (words.isEmpty()) "" else "第 ${(index + 1).coerceAtMost(words.size)} / ${words.size} 题",
                 onBack = onExit,
                 backDescription = "退出自测"
@@ -229,6 +246,7 @@ private fun QuizFlow(
             QuizSummary(
                 mode = config.mode,
                 results = roundResults,
+                resetProficiency = config.resetProficiency,
                 padding = padding,
                 onRestart = onRestart,
                 onExit = onExit
@@ -302,6 +320,13 @@ private fun QuizFlow(
 
             if (choice == null) {
                 // 第一步：5 选 1 认识自测
+                if (config.resetProficiency && index == 0) {
+                    Text(
+                        "主动自测：本次测过的单词会重置旧熟练度，按本次表现重新安排复习",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Text("选出下面英文单词的正确中文释义", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     word.word,
@@ -322,7 +347,7 @@ private fun QuizFlow(
                         onClick = {
                             val elapsedMs = (System.nanoTime() - questionStart) / 1_000_000L
                             val key = progressKeyForDeck(item.deckId, word.word)
-                            val prev = progress[key] ?: ProgressRecord()
+                            val prev = baseProgress(key)
                             val recognizeStreak = if (option.isCorrect) prev.recognizeStreak + 1 else 0
                             val level = ProficiencyCalculator.recognizeLevel(
                                 option.isCorrect, elapsedMs, word.word.length,
@@ -339,7 +364,7 @@ private fun QuizFlow(
                             if (config.mode == StudyMode.RECOGNIZE) {
                                 val nextCount = prev.reviewCount + 1
                                 val baseNext = recognizeNext.copy(reviewCount = nextCount)
-                                onSaveProgress(
+                                commitProgress(
                                     key,
                                     baseNext.copy(
                                         nextReviewAt = EbbinghausScheduler.nextReviewAt(
@@ -350,7 +375,7 @@ private fun QuizFlow(
                                 roundResults = roundResults + RoundResult(level, null)
                             } else {
                                 // 板块二：先保存识别档位，复习计次与排期留到拼写提交后统一进行
-                                onSaveProgress(key, recognizeNext)
+                                commitProgress(key, recognizeNext)
                             }
                         }
                     )
@@ -580,6 +605,7 @@ private fun NextButton(hasNext: Boolean, onClick: () -> Unit) {
 private fun QuizSummary(
     mode: StudyMode,
     results: List<RoundResult>,
+    resetProficiency: Boolean,
     padding: PaddingValues,
     onRestart: () -> Unit,
     onExit: () -> Unit
@@ -605,6 +631,15 @@ private fun QuizSummary(
         Text("本次自测完成", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text("测试 ${results.size} 个单词 · 平均熟练度 ${"%.1f".format(avg)} / 10")
+        if (resetProficiency) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "已重置所测单词的旧熟练度，并按本次表现重新安排复习",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
         Spacer(Modifier.height(20.dp))
         val buckets = listOf("1~2 生疏", "3~4 模糊", "5~6 巩固", "7~8 较熟", "9~10 熟练")
         buckets.forEachIndexed { idx, label ->

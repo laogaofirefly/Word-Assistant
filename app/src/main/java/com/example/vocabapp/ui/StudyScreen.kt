@@ -194,7 +194,7 @@ fun StudyScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "记录自测熟练度（1~10 档）",
+                    "主动自测后重置所测词熟练度并重排复习",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
