@@ -98,8 +98,6 @@ import com.example.vocabapp.ui.theme.riseTransition
 
 private enum class CheckView { RoleSelect, ReciterSetup, CheckerJoin }
 
-private enum class WordSource { Selected, Deck, Group }
-
 /** 局域网单词检查：一端背诵、一端检查，检查完成后背诵端可在历史记录中查看所有背错的单词 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -373,45 +371,9 @@ private fun ReciterSetupView(
     onNameChange: (String) -> Unit,
     onStart: (List<CheckWord>, String) -> Unit
 ) {
-    var source by remember { mutableStateOf(WordSource.Deck) }
-    var deckId by remember { mutableStateOf(decks.firstOrNull()?.id) }
-    var groupId by remember { mutableStateOf(groups.firstOrNull()?.id) }
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var pickDeckId by remember { mutableStateOf(decks.firstOrNull()?.id) }
-    var pickGroupId by remember { mutableStateOf(groups.firstOrNull()?.id) }
-    var searchByGroup by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var showRangeDialog by remember { mutableStateOf(false) }
-    var rangeStart by remember { mutableStateOf("1") }
-    var rangeEnd by remember { mutableStateOf("") }
-
-    val selectedDeck = decks.firstOrNull { it.id == deckId } ?: decks.firstOrNull()
-    val selectedGroup = groups.firstOrNull { it.id == groupId } ?: groups.firstOrNull()
-    val pickDeck = decks.firstOrNull { it.id == pickDeckId }
-    val pickGroup = groups.firstOrNull { it.id == pickGroupId }
-
-    val pickPool: List<Word> = when {
-        searchByGroup -> pickGroup?.words ?: emptyList()
-        else -> pickDeck?.words ?: emptyList()
-    }
-    val filtered = remember(pickPool, query) {
-        if (query.isBlank()) pickPool
-        else pickPool.filter { it.word.contains(query, true) || it.meaning.contains(query, true) }
-    }
-    val selectedInPool = remember(pickPool, selected) {
-        pickPool.count { it.word.lowercase() in selected }
-    }
-
-    val chosen: Pair<List<CheckWord>, String> = when (source) {
-        WordSource.Deck -> (selectedDeck?.words ?: emptyList()).map(CheckWord::fromWord) to
-            "词库 · ${selectedDeck?.name ?: "未选择"}"
-        WordSource.Group -> (selectedGroup?.words ?: emptyList()).map(CheckWord::fromWord) to
-            "小组 · ${selectedGroup?.name ?: "未选择"}"
-        WordSource.Selected -> {
-            pickPool.filter { it.word.lowercase() in selected }.map(CheckWord::fromWord) to
-            "自选 ${selectedInPool} 词 · ${if (searchByGroup) pickGroup?.name else pickDeck?.name ?: ""}"
-        }
-    }
+    val picker = rememberWordPickerState(decks, groups)
+    val chosen: Pair<List<CheckWord>, String> =
+        picker.effectiveWords.map(CheckWord::fromWord) to picker.summary
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -437,179 +399,11 @@ private fun ReciterSetupView(
             }
         }
 
-        Text("选择单词来源", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                WordSource.Deck to "整个词库",
-                WordSource.Group to "单词小组",
-                WordSource.Selected to "自选单词"
-            ).forEach { (item, label) ->
-                FilterChip(
-                    selected = source == item,
-                    onClick = { source = item },
-                    label = { Text(label) }
-                )
-            }
-        }
-
-        when (source) {
-            WordSource.Deck -> {
-                if (decks.isEmpty()) {
-                    Text("暂无词库", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        decks.forEach { deck ->
-                            FilterChip(
-                                selected = selectedDeck?.id == deck.id,
-                                onClick = { deckId = deck.id },
-                                label = { Text("${deck.name} (${deck.words.size})") }
-                            )
-                        }
-                    }
-                    Text(
-                        "将检查「${selectedDeck?.name}」全部 ${selectedDeck?.words?.size ?: 0} 个单词",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            WordSource.Group -> {
-                if (groups.isEmpty()) {
-                    Text("还没有单词小组，请先在「背单词 → 单词小组」中创建。", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        groups.forEach { group ->
-                            FilterChip(
-                                selected = selectedGroup?.id == group.id,
-                                onClick = { groupId = group.id },
-                                label = { Text("${group.name} (${group.words.size})") }
-                            )
-                        }
-                    }
-                    Text(
-                        "将检查小组「${selectedGroup?.name}」全部 ${selectedGroup?.words?.size ?: 0} 个单词",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            WordSource.Selected -> {
-                Text("从哪个范围挑选", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !searchByGroup,
-                        onClick = { searchByGroup = false; query = ""; selected = emptySet() },
-                        label = { Text("词库") }
-                    )
-                    FilterChip(
-                        selected = searchByGroup,
-                        onClick = { searchByGroup = true; query = ""; selected = emptySet() },
-                        label = { Text("小组") }
-                    )
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (searchByGroup) {
-                        groups.forEach { group ->
-                            FilterChip(
-                                selected = pickGroupId == group.id,
-                                onClick = { pickGroupId = group.id; selected = emptySet() },
-                                label = { Text(group.name) }
-                            )
-                        }
-                    } else {
-                        decks.forEach { deck ->
-                            FilterChip(
-                                selected = pickDeckId == deck.id,
-                                onClick = { pickDeckId = deck.id; selected = emptySet() },
-                                label = { Text("${deck.name} (${deck.words.size})") }
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("搜索单词或释义") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = { selected = filtered.map { it.word.lowercase() }.toSet() },
-                        enabled = filtered.isNotEmpty()
-                    ) {
-                        Text("全选当前")
-                    }
-                    TextButton(
-                        onClick = {
-                            rangeStart = "1"
-                            rangeEnd = ""
-                            showRangeDialog = true
-                        },
-                        enabled = filtered.isNotEmpty()
-                    ) {
-                        Text("按序号勾选")
-                    }
-                    TextButton(
-                        onClick = { selected = emptySet() },
-                        enabled = selected.isNotEmpty()
-                    ) {
-                        Text("清空勾选")
-                    }
-                }
-                Text(
-                    "已选 ${selectedInPool} 词 · 候选共 ${filtered.size} 词（词表可完整滚动，不受 100 个限制）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp)
-                    ) {
-                        itemsIndexed(filtered, key = { idx, _ -> idx }) { idx, word ->
-                            val key = word.word.lowercase()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selected = if (key in selected) selected - key else selected + key
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(checked = key in selected, onCheckedChange = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "${idx + 1}.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(34.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(word.word, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        word.fullMeaning ?: word.meaning,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
+        WordSelectionPanel(
+            state = picker,
+            decks = decks,
+            groups = groups
+        )
         }
 
         Card(
@@ -648,61 +442,6 @@ private fun ReciterSetupView(
                 }
             }
         }
-    }
-
-    if (showRangeDialog) {
-        val startIndex = rangeStart.toIntOrNull()
-        val endIndex = rangeEnd.toIntOrNull()
-        val validRange = startIndex != null && endIndex != null &&
-            startIndex in 1..filtered.size && endIndex in startIndex..filtered.size
-        AlertDialog(
-            onDismissRequest = { showRangeDialog = false },
-            title = { Text("按序号勾选单词") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "当前候选共 ${filtered.size} 词，序号从 1 开始；会在已有勾选基础上追加。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = rangeStart,
-                        onValueChange = { rangeStart = it.filter(Char::isDigit).take(6) },
-                        label = { Text("起始序号") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = rangeEnd,
-                        onValueChange = { rangeEnd = it.filter(Char::isDigit).take(6) },
-                        label = { Text("结束序号") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (!validRange && rangeEnd.isNotBlank()) {
-                        Text(
-                            "请输入 1 ~ ${filtered.size} 之间且起始不大于结束的序号",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = validRange,
-                    onClick = {
-                        if (validRange) {
-                            val picked = filtered.subList(startIndex!! - 1, endIndex!!)
-                                .map { it.word.lowercase() }
-                            selected = selected + picked
-                            showRangeDialog = false
-                        }
-                    }
-                ) { Text("勾选") }
-            },
-            dismissButton = { TextButton(onClick = { showRangeDialog = false }) { Text("取消") } }
-        )
     }
 }
 

@@ -31,7 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -41,15 +41,16 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,7 +79,6 @@ import com.example.vocabapp.audio.VoiceRecorder
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
-import com.example.vocabapp.data.groupDeckId
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.EaseInOutCubic
 import com.example.vocabapp.ui.theme.EaseOutExpo
@@ -90,13 +90,6 @@ import com.example.vocabapp.ui.theme.pressClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private data class PracticeSource(
-    val id: String,
-    val label: String,
-    val words: List<Word>,
-    val builtIn: Boolean = false
-)
 
 /**
  * 读音纠错：跟读录音与内置标准发音做离线声学对齐评分，
@@ -117,23 +110,21 @@ fun PronunciationScreen(
     val hearingVoice by recorder.hearingVoice.collectAsState()
     DisposableEffect(Unit) { onDispose { recorder.stop() } }
 
-    val sources = remember(decks, groups) {
-        decks.filter { it.words.isNotEmpty() }.map {
-            PracticeSource(it.id, it.name, it.words, it.isBuiltIn)
-        } + groups.filter { it.words.isNotEmpty() }.map {
-            PracticeSource(groupDeckId(it.id), "小组 · ${it.name}", it.words)
-        }
-    }
-    var selectedSourceId by remember(sources) {
-        mutableStateOf(sources.firstOrNull { it.builtIn }?.id ?: sources.firstOrNull()?.id.orEmpty())
-    }
-    val source = sources.firstOrNull { it.id == selectedSourceId } ?: sources.firstOrNull()
-    var wordIndex by remember(selectedSourceId) { mutableIntStateOf(0) }
-    val words = source?.words.orEmpty()
+    // 与其它功能共用同一套「整个词库 / 单词小组 / 自选单词」选词逻辑
+    val picker = rememberWordPickerState(
+        decks = decks,
+        groups = groups,
+        initialMode = WordPickMode.DECK,
+        initialBuiltInFirst = true
+    )
+    var showPicker by remember { mutableStateOf(false) }
+    var practiceWords by remember { mutableStateOf(picker.effectiveWords) }
+    var practiceLabel by remember { mutableStateOf(picker.summary) }
+    var wordIndex by remember { mutableIntStateOf(0) }
+    val words = practiceWords
     val safeIndex = wordIndex.coerceIn(0, maxOf(0, words.size - 1))
     val word = words.getOrNull(safeIndex)
 
-    var sourceMenu by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var evaluating by remember { mutableStateOf(false) }
     var assessment by remember { mutableStateOf<PronunciationAssessment?>(null) }
@@ -152,7 +143,7 @@ fun PronunciationScreen(
         },
         label = "recordingPulse"
     )
-    LaunchedEffect(selectedSourceId, word?.word) {
+    LaunchedEffect(practiceLabel, word?.word) {
         recorder.stop()
         recording = false
         assessment = null
@@ -271,51 +262,53 @@ fun PronunciationScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (source == null || word == null) {
+            // 统一的练习范围选择（整个词库 / 单词小组 / 自选单词）
+            Card(
+                modifier = Modifier.fillMaxWidth().glassEdge().appear(0),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "练习范围",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "$practiceLabel · ${words.size} 词",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { showPicker = true }) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("自选 / 更换")
+                    }
+                }
+            }
+
+            if (word == null) {
                 Card(
-                    modifier = Modifier.fillMaxWidth().glassEdge().appear(0),
+                    modifier = Modifier.fillMaxWidth().glassEdge().appear(1),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Text(
-                        "暂无可用词库或小组，请先导入词库或添加小组单词。",
+                        if (decks.isEmpty() && groups.isEmpty()) {
+                            "暂无可用词库或小组，请先导入词库或添加小组单词。"
+                        } else {
+                            "当前还没有要跟读的单词，点上方「自选 / 更换」勾选想练的词吧。"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp)
                     )
                 }
                 return@Column
-            }
-
-            // 词源切换
-            Box(modifier = Modifier.appear(0)) {
-                TextButton(
-                    onClick = { sourceMenu = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        "练习范围：${source.label}（${words.size} 词）",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Start
-                    )
-                    Icon(Icons.Default.ExpandMore, contentDescription = "切换练习范围")
-                }
-                DropdownMenu(
-                    expanded = sourceMenu,
-                    onDismissRequest = { sourceMenu = false }
-                ) {
-                    sources.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text("${item.label} · ${item.words.size} 词") },
-                            onClick = {
-                                sourceMenu = false
-                                selectedSourceId = item.id
-                                wordIndex = 0
-                            }
-                        )
-                    }
-                }
             }
 
             // 当前单词
@@ -598,6 +591,35 @@ fun PronunciationScreen(
             }
             Spacer(Modifier.height(8.dp))
         }
+    }
+
+    if (showPicker) {
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("选择跟读单词") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    WordSelectionPanel(
+                        state = picker,
+                        decks = decks,
+                        groups = groups,
+                        onPlayAudio = { w -> onPlayAudio(w, 1f) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = picker.effectiveWords.isNotEmpty(),
+                    onClick = {
+                        practiceWords = picker.effectiveWords
+                        practiceLabel = picker.summary
+                        wordIndex = 0
+                        showPicker = false
+                    }
+                ) { Text("开始跟读 · ${picker.effectiveWords.size} 词") }
+            },
+            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("取消") } }
+        )
     }
 }
 

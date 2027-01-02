@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.LevelInfo
+import com.example.vocabapp.data.WordGroup
 import com.example.vocabapp.pk.PkConstants
 import com.example.vocabapp.pk.PkManager
 import com.example.vocabapp.pk.PkPlayer
@@ -88,6 +89,7 @@ fun PkScreen(
     manager: PkManager,
     levelInfo: LevelInfo,
     decks: List<Deck>,
+    groups: List<WordGroup>,
     onBack: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -125,6 +127,7 @@ fun PkScreen(
                     manager = manager,
                     levelInfo = levelInfo,
                     decks = decks,
+                    groups = groups,
                     me = me
                 )
 
@@ -176,10 +179,11 @@ private fun PkHome(
     manager: PkManager,
     levelInfo: LevelInfo,
     decks: List<Deck>,
+    groups: List<WordGroup>,
     me: PkPlayer
 ) {
-    var deckId by remember { mutableStateOf(decks.firstOrNull()?.id) }
-    val selectedDeck = decks.firstOrNull { it.id == deckId } ?: decks.firstOrNull()
+    val picker = rememberWordPickerState(decks, groups)
+    val hostDeck = Deck(name = picker.summary, words = picker.effectiveWords)
     var rounds by remember { mutableIntStateOf(PkConstants.DEFAULT_ROUNDS) }
     var manualIp by remember { mutableStateOf("") }
 
@@ -197,27 +201,15 @@ private fun PkHome(
         PkSectionCard(
             icon = Icons.Default.SportsEsports,
             title = "创建房间",
-            subtitle = "选择词库出题，等待好友加入",
+            subtitle = "整个词库 / 单词小组 / 自选单词，等待好友加入",
             order = 1
         ) {
-            Text("选择 PK 词库", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (decks.isEmpty()) {
-                Text(
-                    "还没有可用词库，请先在「词库」页上传自己的单词库。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    decks.forEach { deck ->
-                        FilterChip(
-                            selected = selectedDeck?.id == deck.id,
-                            onClick = { deckId = deck.id },
-                            label = { Text("${deck.name} (${deck.words.size})") }
-                        )
-                    }
-                }
-            }
+            WordSelectionPanel(
+                state = picker,
+                decks = decks,
+                groups = groups,
+                listMaxHeight = 260.dp
+            )
             Text("题目数量", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(5, 10, 15).forEach { count ->
@@ -229,15 +221,15 @@ private fun PkHome(
                 }
             }
             Button(
-                onClick = { selectedDeck?.let { manager.startHosting(it, rounds, me) } },
-                enabled = selectedDeck != null && selectedDeck.words.size >= 2,
+                onClick = { manager.startHosting(hostDeck, rounds, me) },
+                enabled = hostDeck.words.size >= 2,
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
                 Text("创建房间并等待加入")
             }
-            if (selectedDeck != null && selectedDeck.words.size < 2) {
+            if (picker.effectiveWords.isNotEmpty() && hostDeck.words.size < 2) {
                 Text(
-                    "该词库少于 2 个单词，无法生成选择题",
+                    "所选单词少于 2 个，无法生成选择题",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error
                 )

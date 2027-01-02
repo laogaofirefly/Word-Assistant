@@ -583,7 +583,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             AppRoute.Pk -> PkScreen(
                 manager = viewModel.pkManager,
                 levelInfo = levelInfo,
-                decks = allLearnDecks,
+                decks = viewModel.decks.value,
+                groups = viewModel.groups.value,
                 onBack = ::goBack
             )
 

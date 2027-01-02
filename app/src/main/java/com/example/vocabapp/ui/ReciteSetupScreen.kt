@@ -96,7 +96,6 @@ fun ReciteSetupScreen(
         mutableStateOf(if (defaultCount > 0) defaultCount.toString() else "")
     }
     var startText by remember { mutableStateOf("1") }
-    var query by remember { mutableStateOf("") }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var skipCompleted by remember { mutableStateOf(true) }
 
@@ -106,10 +105,10 @@ fun ReciteSetupScreen(
         val current = deck ?: return@remember emptySet<String>()
         current.words.mapNotNull { word ->
             val key = progressKeyForDeck(current.id, word.word)
-            if ((reciteProgress[key] ?: 0) >= required) word.word.trim().lowercase() else null
+            if ((reciteProgress[key] ?: 0) >= required) wordKey(word.word) else null
         }.toSet()
     }
-    fun isCompleted(word: Word): Boolean = word.word.trim().lowercase() in completedWordKeys
+    fun isCompleted(word: Word): Boolean = wordKey(word.word) in completedWordKeys
 
     val sequentialSource = if (skipCompleted) {
         allWords.filterNot { isCompleted(it) }
@@ -127,7 +126,7 @@ fun ReciteSetupScreen(
     } else emptyList()
 
     val manualSelected = allWords.filter { word ->
-        word.word.trim().lowercase() in selectedKeys &&
+        wordKey(word.word) in selectedKeys &&
             (!skipCompleted || !isCompleted(word))
     }
     val manualSelectedWords = if (requestedCount <= 0) {
@@ -142,17 +141,9 @@ fun ReciteSetupScreen(
         manualSelectedWords
     }
 
-    val q = query.trim()
-    val candidates = remember(allWords, q) {
-        if (q.isEmpty()) allWords
-        else allWords.filter { it.word.contains(q, true) || it.meaning.contains(q, true) }
-    }
-    val selectableCandidates = if (skipCompleted) candidates.filterNot { isCompleted(it) } else candidates
-
     fun selectDeck(next: Deck) {
         deckId = next.id
         selectedKeys = emptySet()
-        query = ""
         startText = "1"
     }
 
@@ -413,71 +404,24 @@ fun ReciteSetupScreen(
                 }
             } else {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().glassEdge(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                label = { Text("搜索单词或释义") },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                trailingIcon = {
-                                    if (query.isNotEmpty()) {
-                                        IconButton(onClick = { query = "" }) {
-                                            Icon(Icons.Default.Close, contentDescription = "清空")
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "候选 ${selectableCandidates.size} 词 · 已勾选 ${selectedKeys.size} 词 · 本次取前 ${manualSelectedWords.size} 词",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(
-                                    onClick = {
-                                        selectedKeys = selectableCandidates
-                                            .let { if (requestedCount <= 0) it else it.take(requestedCount) }
-                                            .map { it.word.trim().lowercase() }
-                                            .toSet()
-                                    }
-                                ) { Text("选中前 ${if (requestedCount <= 0) "全部" else requestedCount.toString()}") }
-                                TextButton(onClick = { selectedKeys = emptySet() }) { Text("清空") }
-                            }
-                            // 限高内部滚动：无论词库有多少词，页面与底部开始按钮都不会被长列表淹没
-                            LazyColumn(
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                itemsIndexed(selectableCandidates, key = { _, w -> w.word }) { _, word ->
-                                    ManualWordRow(
-                                        word = word,
-                                        checked = word.word.trim().lowercase() in selectedKeys,
-                                        completed = isCompleted(word),
-                                        onToggle = {
-                                            val key = word.word.trim().lowercase()
-                                            selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
-                                        },
-                                        onPlayAudio = onPlayAudio
-                                    )
-                                }
-                            }
-                            if (candidates.size > selectableCandidates.size) {
-                                Text(
-                                    "已隐藏 ${candidates.size - selectableCandidates.size} 个背完的词（可关闭「跳过已背完的词」查看）",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // 与读音纠错、单词检查、局域网选词完全一致的勾选组件
+                        WordPickerList(
+                            pool = allWords,
+                            selectedKeys = selectedKeys,
+                            onSelectedKeysChange = { selectedKeys = it },
+                            excludedKeys = if (skipCompleted) completedWordKeys else emptySet(),
+                            onPlayAudio = onPlayAudio,
+                            maxHeight = 340.dp
+                        )
+                        Text(
+                            "已勾选 ${manualSelectedWords.size} 词将进入本次背诵" +
+                                if (skipCompleted && completedWordKeys.isNotEmpty()) {
+                                    "（已排除 ${completedWordKeys.size} 个背完的词）"
+                                } else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -544,52 +488,6 @@ private fun ReciteModeCard(
                     contentDescription = "已选择",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ManualWordRow(
-    word: Word,
-    checked: Boolean,
-    completed: Boolean,
-    onToggle: () -> Unit,
-    onPlayAudio: (String) -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onToggle).glassEdge(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(checked = checked, onCheckedChange = { onToggle() })
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        word.word,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    PhoneticRow(word, onPlayAudio)
-                    if (completed) {
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            "已背完",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-                Text(
-                    word.fullMeaning ?: word.meaning,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
                 )
             }
         }

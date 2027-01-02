@@ -474,30 +474,14 @@ private fun AddWordsDialog(
     var tab by remember { mutableIntStateOf(0) }
     var deckId by remember { mutableStateOf(decks.firstOrNull()?.id) }
     val deck = decks.firstOrNull { it.id == deckId } ?: decks.firstOrNull()
-    var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var fromText by remember { mutableStateOf("1") }
-    var toText by remember { mutableStateOf("50") }
     var inputWord by remember { mutableStateOf("") }
     var inputMeaning by remember { mutableStateOf("") }
     var inputExample by remember { mutableStateOf("") }
 
-    val existingKeys = remember(existingWords) { existingWords.map { it.word.trim().lowercase() }.toSet() }
-    val q = query.trim()
-    val candidates = remember(deck, q) {
-        val all = deck?.words ?: emptyList()
-        if (q.isEmpty()) all else all.filter { it.word.contains(q, true) || it.meaning.contains(q, true) }
-    }
-    val selectable = candidates.filterNot { it.word.trim().lowercase() in existingKeys }
-
+    val existingKeys = remember(existingWords) { existingWords.map { wordKey(it.word) }.toSet() }
     val allWords = deck?.words ?: emptyList()
-    val addableInDeck = allWords.filterNot { it.word.trim().lowercase() in existingKeys }
-    val total = allWords.size
-    val safeFrom = fromText.toIntOrNull()?.coerceIn(1, total.coerceAtLeast(1)) ?: 1
-    val safeTo = toText.toIntOrNull()?.coerceIn(safeFrom, total.coerceAtLeast(1)) ?: safeFrom
-    val rangeWords = if (total > 0) allWords.subList(safeFrom - 1, safeTo) else emptyList()
-    val rangeKeys = rangeWords.map { it.word.trim().lowercase() }.toSet()
-    val rangeAddable = rangeWords.filterNot { it.word.trim().lowercase() in existingKeys }
+    val addableInDeck = allWords.filterNot { wordKey(it.word) in existingKeys }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -526,115 +510,21 @@ private fun AddWordsDialog(
                                     selected = deck?.id == item.id,
                                     onClick = {
                                         deckId = item.id
-                                        query = ""
                                         selected = emptySet()
-                                        fromText = "1"
-                                        toText = minOf(50, item.words.size.coerceAtLeast(1)).toString()
                                     },
                                     label = { Text(item.name) }
                                 )
                             }
                         }
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            label = { Text("搜索单词或释义") },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (query.isNotEmpty()) {
-                                    IconButton(onClick = { query = "" }) {
-                                        Icon(Icons.Default.Close, contentDescription = "清空")
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                        // 与其它选词场景完全一致的搜索 / 全选当前 / 按序号勾选 / 清空勾选
+                        WordPickerList(
+                            pool = allWords,
+                            selectedKeys = selected,
+                            onSelectedKeysChange = { selected = it },
+                            excludedKeys = existingKeys,
+                            itemBadge = { "已在本组" },
+                            maxHeight = 240.dp
                         )
-                        HorizontalDivider()
-                        Text(
-                            "按词库序号范围批量勾选（第 1 个起）",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = fromText,
-                                onValueChange = { fromText = it.filter { c -> c.isDigit() }.take(5) },
-                                label = { Text("从第几个") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = toText,
-                                onValueChange = { toText = it.filter { c -> c.isDigit() }.take(5) },
-                                label = { Text("到第几个") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = {
-                                    selected = selected + rangeAddable.map { it.word.trim().lowercase() }
-                                },
-                                enabled = rangeAddable.isNotEmpty(),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("勾选第 $safeFrom ~ $safeTo 个", maxLines = 1)
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            TextButton(onClick = { selected = selected - rangeKeys }) {
-                                Text("取消范围内")
-                            }
-                        }
-                        Text(
-                            "词库共 $total 词 · 范围内可勾选 ${rangeAddable.size} 词（已在本组自动跳过）",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        HorizontalDivider()
-                        Text(
-                            "已选 ${selected.size} 词 · 已在本组的单词自动跳过",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            itemsIndexed(selectable, key = { _, w -> w.word }) { _, word ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            val k = word.word.trim().lowercase()
-                                            selected = if (k in selected) selected - k else selected + k
-                                        }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = word.word.trim().lowercase() in selected,
-                                        onCheckedChange = null
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(word.word, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            word.meaning,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { selected = emptySet() }) { Text("清空勾选") }
-                        }
                     }
                 } else {
                     OutlinedTextField(
@@ -677,11 +567,11 @@ private fun AddWordsDialog(
                 TextButton(
                     enabled = selected.isNotEmpty(),
                     onClick = {
-                        val toAdd = addableInDeck.filter { it.word.trim().lowercase() in selected }
+                        val toAdd = addableInDeck.filter { wordKey(it.word) in selected }
                         if (toAdd.isNotEmpty()) onAdd(toAdd)
                         onDismiss()
                     }
-                ) { Text("添加所选 ${selected.size} 词") }
+                ) { Text("添加所选 ${addableInDeck.count { wordKey(it.word) in selected }} 词") }
             } else {
                 TextButton(onClick = onDismiss) { Text("完成") }
             }
