@@ -1,4 +1,4 @@
-# 词芽 · 背单词（Word Assistant）
+# 流萤单词（Firefly）
 
 一款纯本地运行的 Android 背单词应用，使用 **Kotlin + Jetpack Compose** 构建。内置 LDream 词书（1.5 万余条单词，真人录音发音，新增词条由系统 TTS 兜底），支持自定义词库导入、艾宾浩斯遗忘曲线复习、三轮随机背诵、单词小组、局域网联机 PK 与单词检查。所有学习数据保存在应用私有目录，无需注册登录，不上传任何个人数据。
 
@@ -30,11 +30,11 @@
 本地编译：
 
 ```bash
-./gradlew assembleDebug
-# 产物：app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+# 产物：app/build/outputs/apk/release/app-release.apk（固定签名，可直接覆盖安装）
 ```
 
-云端编译：向 `main` 分支推送代码会自动触发 [Build Android APK](.github/workflows/build-apk.yml)，构建完成后可在 Actions 的 `Word-Assistant-debug-apk` 产物中下载 APK；历史版本安装包与源码包见 [Releases](https://github.com/laogaofirefly/Word-Assistant/releases)。
+云端编译：向 `main` 分支推送代码会自动触发 [Build Android APK](.github/workflows/build-apk.yml)，构建完成后可在 Actions 的 `Firefly-release-apk` 产物中下载 APK；历史版本安装包与源码包见 [Releases](https://github.com/laogaofirefly/Word-Assistant/releases)。
 
 **覆盖安装说明**：工程使用固定 debug 签名 `app/vocab-debug.jks`，本地与 GitHub Actions 编译出的 APK 签名完全一致，升级时可直接覆盖安装，无需卸载、不丢学习数据。
 
@@ -103,6 +103,7 @@ app/src/main/java/com/example/vocabapp/
 
 ## 版本记录
 
+- **v1.0.0（正式版）**：应用更名为「流萤单词」（Firefly），更新桌面图标、启动页、首页标题、设置页版本信息与构建产物名称；提供正式 Release 签名版本（`assembleRelease`，固定签名，可直接覆盖安装旧版本）。
 - **v0.39.0**：修复大字体与窄屏下按钮文字换行被裁切显示不全的问题（所有按钮改为最小高度自适应增高、收紧按钮内边距并精简长按钮文案）；删除界面中解释算法、功能限制与重复操作的冗余说明文案，统一为单行文本省略号与释义两行显示。
 - **v0.38.0**：恢复随包内置的真人录音发音（`assets/default_audio.bin`，原 LDream 1.4 万余条 MP3），单词朗读与读音纠错参考音回到真人录音、不再依赖系统 TTS 音色；同时保留 v0.37 的紧凑文本词库（`assets/dict/`）与补齐的四级/六级词汇，录音偏移直接并入 `words.jsonl` 每行末尾，不再需要 `default_dict.db`；仅新增的 316 个无录音词条由系统 TTS 兜底朗读。
 - **v0.37.0**：词库存储按参考项目方式重构：采用「字段定长数组 JSONL + 按词书拆分词序索引」的紧凑文本格式替换 4.2MB SQLite（压缩后约 1.3MB，且不再向私有目录复制数据库），并移除 44MB 内置单词音频；单词朗读与读音纠错参考音改由系统 TextToSpeech 提供（含 Android 11+ TTS 查询声明）；合并 Recall 项目中缺失的四级 212 词与六级 104 词（含短语，带音标与释义）；安装包体积由 97MB 降至约 53MB。

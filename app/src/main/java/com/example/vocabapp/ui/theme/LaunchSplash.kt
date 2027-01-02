@@ -3,6 +3,7 @@ package com.example.vocabapp.ui.theme
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,8 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -120,21 +122,16 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
                     .background(
                         Brush.linearGradient(
                             if (darkTheme) {
-                                listOf(Color(0xFF6E82FF), Color(0xFF9E7CE8))
+                                listOf(Color(0xFF232A66), Color(0xFF44358A))
                             } else {
-                                listOf(Color(0xFF5B6EE1), Color(0xFFA78BFA))
+                                listOf(Color(0xFF1E2458), Color(0xFF42338A))
                             }
                         )
                     )
                     .glassEdge(RoundedCornerShape(28.dp), emphasized = true),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.MenuBook,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(48.dp)
-                )
+                FireflyMark(modifier = Modifier.size(64.dp))
             }
             Spacer(Modifier.height(24.dp))
             Column(
@@ -142,14 +139,14 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "Word Assistant",
+                    "流萤单词",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = textPrimary
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "每日五词 · 稳步精进",
+                    "Firefly · 每日五词",
                     style = MaterialTheme.typography.bodyMedium,
                     color = textSecondary
                 )
@@ -171,5 +168,77 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** 流萤徽标：暖黄尾光 + 半透双翅 + 触角，纯 Canvas 绘制 */
+@Composable
+private fun FireflyMark(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val tail = Offset(w * 0.5f, h * 0.70f)
+        // 尾部光晕
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFE38A).copy(alpha = 0.85f),
+                    Color(0xFFFFC94A).copy(alpha = 0.28f),
+                    Color.Transparent
+                ),
+                center = tail,
+                radius = w * 0.46f
+            ),
+            radius = w * 0.46f,
+            center = tail
+        )
+        // 双翅
+        rotate(degrees = -26f, pivot = Offset(w * 0.40f, h * 0.42f)) {
+            drawOval(
+                color = Color.White.copy(alpha = 0.86f),
+                topLeft = Offset(w * 0.10f, h * 0.26f),
+                size = Size(w * 0.34f, h * 0.23f)
+            )
+        }
+        rotate(degrees = 26f, pivot = Offset(w * 0.60f, h * 0.42f)) {
+            drawOval(
+                color = Color.White.copy(alpha = 0.86f),
+                topLeft = Offset(w * 0.56f, h * 0.26f),
+                size = Size(w * 0.34f, h * 0.23f)
+            )
+        }
+        // 触角
+        drawLine(
+            Color(0xFFFFE9A6),
+            start = Offset(w * 0.475f, h * 0.31f),
+            end = Offset(w * 0.36f, h * 0.17f),
+            strokeWidth = w * 0.022f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            Color(0xFFFFE9A6),
+            start = Offset(w * 0.525f, h * 0.31f),
+            end = Offset(w * 0.64f, h * 0.17f),
+            strokeWidth = w * 0.022f,
+            cap = StrokeCap.Round
+        )
+        // 身体
+        drawOval(
+            color = Color(0xFFFFE9A6),
+            topLeft = Offset(w * 0.42f, h * 0.35f),
+            size = Size(w * 0.16f, h * 0.42f)
+        )
+        // 尾灯
+        drawCircle(
+            color = Color(0xFFFFF7D6),
+            radius = w * 0.075f,
+            center = Offset(w * 0.5f, h * 0.66f)
+        )
+        // 头部
+        drawCircle(
+            color = Color(0xFF1B2144),
+            radius = w * 0.07f,
+            center = Offset(w * 0.5f, h * 0.34f)
+        )
     }
 }

@@ -27,12 +27,12 @@ jobs:
           SDKMANAGER="$(ls -1 "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -n 1)"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Build debug APK
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Build release APK
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Word-Assistant-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Firefly-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

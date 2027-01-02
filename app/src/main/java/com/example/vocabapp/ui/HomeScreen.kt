@@ -116,7 +116,7 @@ fun HomeScreen(
                 title = {
                     Column {
                         Text(
-                            "Word Assistant",
+                            "流萤单词",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )

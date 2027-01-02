@@ -1,17 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 一本展开的书 + 单词卡片 -->
+    <!-- 流萤：径向衰减的暖黄尾光 -->
+    <path android:pathData="M54,60m-28,0a28,28 0,1 1,56 0a28,28 0,1 1,-56 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="60"
+                android:gradientRadius="28">
+                <item android:offset="0" android:color="#CCFFE38A" />
+                <item android:offset="0.45" android:color="#4DFFC94A" />
+                <item android:offset="1" android:color="#00FFC94A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 双翅 -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,42c-7,-6 -16,-8 -25,-7v35c9,-1 18,1 25,7c7,-6 16,-8 25,-7V35c-9,-1 -18,1 -25,7zM34,42c6,-1 12,0 17,4v26c-5,-4 -11,-5 -17,-4V42zM57,46c5,-4 11,-5 17,-4v26c-6,-1 -12,0 -17,4V46z" />
+        android:fillColor="#E6E4EEFF"
+        android:pathData="M52,50C42,34 26,32 24,40C22,49 36,58 52,58Z" />
     <path
-        android:fillColor="#FF6750A4"
-        android:pathData="M43,49h4l4,11h-3l-1,-3h-4l-1,3h-3l4,-11zM43.8,53.8h2.4l-1.2,-3.6 -1.2,3.6z" />
+        android:fillColor="#E6E4EEFF"
+        android:pathData="M56,50C66,34 82,32 84,40C86,49 72,58 56,58Z" />
+    <!-- 身体与尾灯 -->
     <path
-        android:fillColor="#FF6750A4"
-        android:pathData="M65,49h3v11h-3z" />
+        android:fillColor="#FFFFE9A6"
+        android:pathData="M54,45C60,45 62,54 62,61C62,68 58,72 54,72C50,72 46,68 46,61C46,54 48,45 54,45Z" />
+    <path
+        android:fillColor="#FFFFF7D6"
+        android:pathData="M54,66m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <!-- 头部 -->
+    <path
+        android:fillColor="#FF1B2144"
+        android:pathData="M54,43m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0" />
+    <!-- 触角 -->
+    <path
+        android:strokeColor="#FFFFE9A6"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:pathData="M51.5,40C49,34 46,31.5 43,30.5" />
+    <path
+        android:strokeColor="#FFFFE9A6"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:pathData="M56.5,40C59,34 62,31.5 65,30.5" />
 </vector>

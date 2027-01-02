@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.vocabapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 47
-        versionName = "0.39.0"
+        versionCode = 48
+        versionName = "1.0.0"
 
         // 只打包手机/平板通用的 arm 架构，去掉 x86/x86_64 模拟器库，控制 ML Kit 模型体积
         ndk {
@@ -32,6 +32,8 @@ android {
 
     buildTypes {
         release {
+            // 正式版沿用同一固定签名，老版本可直接覆盖安装、不丢学习数据
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

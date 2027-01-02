@@ -565,7 +565,7 @@ fun SettingsScreen(
         }
 
         Text(
-            "Word Assistant v${BuildConfig.VERSION_NAME}",
+            "流萤单词 Firefly v${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
