@@ -28,21 +28,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** 评分严格度：0 宽松 / 1 标准 / 2 严格 */
-enum class PronunciationStrictness(val label: String, val toneCenter: Double, val rhythmCenter: Double, val passLine: Int) {
-    LENIENT("宽松", 1.02, 0.70, 48),
-    STANDARD("标准", 0.85, 0.55, 55),
-    STRICT("严格", 0.68, 0.42, 62);
-
-    companion object {
-        fun of(value: Int): PronunciationStrictness = entries.getOrNull(value) ?: STANDARD
-    }
-}
+/** 固定评分基准：不再提供多档严格度设定 */
+private const val TONE_CENTER = 0.85
+private const val RHYTHM_CENTER = 0.55
+private const val PASS_LINE = 55
 
 /** 一次跟读评测的分项与纠错建议 */
 data class PronunciationAssessment(
     val score: Int,
-    val grade: String,
     val matchScore: Int,
     val toneScore: Int,
     val rhythmScore: Int,
@@ -181,8 +174,12 @@ class VoiceRecorder {
         }
         _hearingVoice.value = false
         val voiceMs = voiceSamples * 1000L / SAMPLE_RATE
-        if (!voiceStarted || voiceStartIndex < 0 || voiceMs < MIN_VOICE_MS) return null
-        return data.copyOfRange(voiceStartIndex, size)
+        val result = if (!voiceStarted || voiceStartIndex < 0 || voiceMs < MIN_VOICE_MS) null
+        else data.copyOfRange(voiceStartIndex, size)
+        // 录制缓冲立即清零，手机内不保留任何录音残留
+        chunk.fill(0)
+        data.fill(0)
+        return result
     }
 
     fun stop() {
@@ -199,8 +196,8 @@ class VoiceRecorder {
 /**
  * 离线读音纠错：将录音与内置标准发音解码为 PCM，提取音量包络 / 过零率 / 高频亮度，
  * 用动态时间规整（DTW）对齐后给出节奏匹配、语速、清晰度评分及具体纠错提示。
- * 不上传音频，不写入任何学习进度；纯声学对比用于纠正语速、重音节奏与吞音，
- * 音素级辨词可配合系统语音识别核对。
+ * 录音只在内存中即时分析，评测结束后立即丢弃：不写文件、不缓存、不上传，也不写入学习进度；
+ * 纯声学对比用于纠正语速、重音节奏与吞音，音素级辨词可配合系统语音识别核对。
  */
 object PronunciationCoach {
 
@@ -208,8 +205,7 @@ object PronunciationCoach {
         context: Context,
         word: String,
         pcm: ShortArray,
-        sampleRate: Int = SAMPLE_RATE,
-        strictness: PronunciationStrictness = PronunciationStrictness.STANDARD
+        sampleRate: Int = SAMPLE_RATE
     ): PronunciationAssessment? = withContext(Dispatchers.Default) {
         // 有效性闸门：没开口或只是环境底噪时直接不评分，避免「没读就出分」
         if (pcm.size < sampleRate / 5) return@withContext null
@@ -260,19 +256,19 @@ object PronunciationCoach {
             worstSegment = segment.worstSegment
 
             // 距离→分数用 S 形曲线：接近标准音时宽松、明显偏离时快速衰减，避免线性分数虚高
-            toneScore = sigmoidScore(mfccDist, strictness.toneCenter, 4.2)
-            rhythmScore = sigmoidScore(envelopeDist, strictness.rhythmCenter, 5.0)
+            toneScore = sigmoidScore(mfccDist, TONE_CENTER, 4.2)
+            rhythmScore = sigmoidScore(envelopeDist, RHYTHM_CENTER, 5.0)
             var combined = (toneScore * 0.65 + rhythmScore * 0.35).roundToInt().coerceIn(0, 100)
             // 分段一票否决：词首/词中/词尾任何一段严重不符时压到通过线以下
-            if (segment.worstDistance > strictness.toneCenter * 1.45) {
-                combined = minOf(combined, strictness.passLine - 3)
+            if (segment.worstDistance > TONE_CENTER * 1.45) {
+                combined = minOf(combined, PASS_LINE - 3)
             }
             matchScore = combined
 
             when {
-                matchScore < strictness.passLine ->
+                matchScore < PASS_LINE ->
                     tips += "读音与目标词差异明显，可能不是「$word」，请点「核对是否读对」确认"
-                matchScore < strictness.passLine + 13 ->
+                matchScore < PASS_LINE + 13 ->
                     tips += "音色与节奏偏差较大，建议点「慢速」听一遍再逐音节跟读"
                 else ->
                     tips += "音色与节奏较接近标准发音，可点「核对是否读对」做最终确认"
@@ -307,23 +303,15 @@ object PronunciationCoach {
         if (clarity < 68) tips += "声音偏小或环境杂音较多，靠近麦克风在安静处再试一次"
         // 总分构成：音色/节奏匹配 60% + 语速 15% + 清晰度 25%
         val score = (matchScore * 0.60 + paceScore * 0.15 + clarity * 0.25).roundToInt().coerceIn(0, 100)
-        val passed = matchScore >= strictness.passLine && score >= strictness.passLine - 8
-        val grade = when {
-            !passed -> "读音不符"
-            score >= 88 -> "发音优秀"
-            score >= 76 -> "发音良好"
-            score >= 64 -> "基本准确"
-            else -> "继续加油"
-        }
+        val passed = matchScore >= PASS_LINE && score >= PASS_LINE - 8
         PronunciationAssessment(
             score = score,
-            grade = grade,
             matchScore = matchScore,
             toneScore = toneScore,
             rhythmScore = rhythmScore,
             paceScore = paceScore,
             clarityScore = clarity,
-            passLine = strictness.passLine,
+            passLine = PASS_LINE,
             passed = passed,
             worstSegment = worstSegment,
             userDurationMs = userDurationMs,

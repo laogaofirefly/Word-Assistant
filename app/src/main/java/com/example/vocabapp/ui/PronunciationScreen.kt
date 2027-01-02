@@ -45,7 +45,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -75,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.vocabapp.audio.PronunciationAssessment
 import com.example.vocabapp.audio.PronunciationCoach
-import com.example.vocabapp.audio.PronunciationStrictness
 import com.example.vocabapp.audio.VoiceRecorder
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.Word
@@ -102,14 +100,13 @@ private data class PracticeSource(
 
 /**
  * 读音纠错：跟读录音与内置标准发音做离线声学对齐评分，
- * 并可调用系统语音识别核对是否读错单词。全程不写入熟练度与复习进度。
+ * 并可调用系统语音识别核对是否读错单词。录音仅用于本次即时评分，
+ * 分析完立即清空、不落盘不留存，也不写入熟练度与复习进度。
  */
 @Composable
 fun PronunciationScreen(
     decks: List<Deck>,
     groups: List<WordGroup>,
-    strictness: Int,
-    onStrictnessChange: (Int) -> Unit,
     onPlayAudio: (String, Float) -> Unit,
     onBack: () -> Unit
 ) {
@@ -140,12 +137,9 @@ fun PronunciationScreen(
     var recording by remember { mutableStateOf(false) }
     var evaluating by remember { mutableStateOf(false) }
     var assessment by remember { mutableStateOf<PronunciationAssessment?>(null) }
-    var lastPcm by remember { mutableStateOf<ShortArray?>(null) }
-    var lastTarget by remember { mutableStateOf("") }
     var recognitionResult by remember { mutableStateOf<String?>(null) }
     var recognitionOk by remember { mutableStateOf<Boolean?>(null) }
     var recognitionTarget by remember { mutableStateOf("") }
-    val level = PronunciationStrictness.of(strictness)
     val pulseScale by animateFloatAsState(
         targetValue = if (recording) 1.07f else 1f,
         animationSpec = if (recording) {
@@ -162,20 +156,8 @@ fun PronunciationScreen(
         recorder.stop()
         recording = false
         assessment = null
-        lastPcm = null
-        lastTarget = ""
         recognitionResult = null
         recognitionOk = null
-    }
-
-    // 切换严格度时用同一段录音即时重算，便于找到适合自己的标准
-    LaunchedEffect(strictness) {
-        val cached = lastPcm ?: return@LaunchedEffect
-        val targetWord = lastTarget
-        if (targetWord.isBlank()) return@LaunchedEffect
-        assessment = withContext(Dispatchers.Default) {
-            PronunciationCoach.evaluate(context, targetWord, cached, strictness = level)
-        }
     }
 
     val micPermission = rememberLauncherForActivityResult(
@@ -236,10 +218,13 @@ fun PronunciationScreen(
                 return@launch
             }
             evaluating = true
-            val result = PronunciationCoach.evaluate(context, target.word, pcm, strictness = level)
+            val result = try {
+                PronunciationCoach.evaluate(context, target.word, pcm)
+            } finally {
+                // 评分结束立即清零并丢弃录音数据：不缓存、不写文件、不上传
+                pcm.fill(0)
+            }
             evaluating = false
-            lastPcm = pcm
-            lastTarget = target.word
             assessment = result
             if (result == null) {
                 snackbarHostState.showSnackbar("没有听清有效发音，请靠近麦克风再读一次")
@@ -434,19 +419,9 @@ fun PronunciationScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PronunciationStrictness.entries.forEach { item ->
-                            FilterChip(
-                                selected = strictness == item.ordinal,
-                                onClick = { onStrictnessChange(item.ordinal) },
-                                label = { Text("${item.label} ${item.passLine}分") }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "总分 = 音色与节奏 60% + 语速 15% + 清晰度 25%，低于通过线不显示分数",
+                        "总分 = 音色与节奏 60% + 语速 15% + 清晰度 25%，固定 55 分通过线；读错不给分",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth()
@@ -520,7 +495,7 @@ fun PronunciationScreen(
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            "/ 100 · ${result.grade}",
+                                            "/ 100 · 读音通过",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -534,7 +509,7 @@ fun PronunciationScreen(
                                 } else {
                                     Text(
                                         if (recognitionOk == false) "读错了 · 不是「${word.word}」"
-                                        else "读音不符 · 未通过（${level.label}档 ${result.passLine} 分线）",
+                                        else "读音不符 · 未通过",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.error,
@@ -586,6 +561,14 @@ fun PronunciationScreen(
                         Spacer(Modifier.height(8.dp))
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "录音仅在本次评分时使用，识别完立即丢弃，不保存在软件中",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
