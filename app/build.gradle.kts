@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.vocabapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 31
-        versionName = "0.23.0"
+        versionCode = 32
+        versionName = "0.24.0"
     }
 
     // 固定 debug 签名密钥，保证本地与 GitHub Actions 每次编译出的 APK 签名一致，可直接覆盖安装
@@ -76,6 +76,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // 离线图片文字识别引擎（Tesseract4Android + eng/chi_sim 训练数据随包内置）
+    implementation(files("libs/tesseract4android-4.8.0.aar"))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

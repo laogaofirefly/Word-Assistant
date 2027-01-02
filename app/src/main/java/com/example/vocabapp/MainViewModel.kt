@@ -12,6 +12,7 @@ import com.example.vocabapp.data.BuiltInDictionary
 import com.example.vocabapp.data.CheckHistoryItem
 import com.example.vocabapp.data.CheckHistoryRepository
 import com.example.vocabapp.data.Deck
+import com.example.vocabapp.data.DeckExportFormat
 import com.example.vocabapp.data.DeckRepository
 import com.example.vocabapp.data.GroupRepository
 import com.example.vocabapp.data.ImportOutcome
@@ -428,10 +429,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteDeck(id: String) = viewModelScope.launch {
-        decks.value = repository.deleteDeck(id)
+        applyDecks(repository.deleteDeck(id))
         // 直接学习词库的进度统一保存在共享池中，不随单个词库删除而清空；
         // 小组进度按 group::<id>:: 隔离，由 deleteGroup 单独清理。
         message.value = "已删除词库"
+    }
+
+    /** 保存（新建或编辑）用户词库；内置词库只读会被 repository 拒绝 */
+    fun saveDeck(deck: Deck, toast: String? = null) = viewModelScope.launch {
+        applyDecks(repository.saveDeck(deck))
+        if (toast != null) message.value = toast
+    }
+
+    fun createDeck(name: String, words: List<Word> = emptyList(), onCreated: (String) -> Unit = {}) =
+        viewModelScope.launch {
+            val deck = Deck(name = name.trim().ifBlank { "我的词库" }, words = words)
+            applyDecks(repository.saveDeck(deck))
+            onCreated(deck.id)
+            message.value = "已创建词库「${deck.name}」"
+        }
+
+    fun renameDeck(id: String, name: String) = viewModelScope.launch {
+        val trimmed = name.trim().take(60)
+        if (trimmed.isBlank()) {
+            message.value = "请输入词库名称"
+            return@launch
+        }
+        applyDecks(repository.renameDeck(id, trimmed))
+        message.value = "词库已重命名为「$trimmed」"
+    }
+
+    suspend fun saveWordImage(uri: Uri): String? = repository.media.saveImage(uri)
+
+    suspend fun saveWordAudio(uri: Uri): String? = repository.media.saveAudio(uri)
+
+    fun deleteWordMedia(path: String?) = repository.media.delete(path)
+
+    suspend fun exportDeckText(
+        deck: Deck,
+        format: DeckExportFormat,
+        embedMedia: Boolean = true
+    ): String = repository.exportDeck(deck, format, embedMedia)
+
+    private suspend fun applyDecks(loaded: List<Deck>) {
+        decks.value = withContext(Dispatchers.Default) {
+            BuiltInDictionary.enrich(getApplication(), loaded)
+        }
     }
 
     fun consumeMessage() {

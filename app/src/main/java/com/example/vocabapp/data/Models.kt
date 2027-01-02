@@ -7,7 +7,13 @@ data class Word(
     val example: String? = null,
     val phonetic: String? = null,
     val fullMeaning: String? = null,
-    val hasAudio: Boolean = false
+    val hasAudio: Boolean = false,
+    /** 是否标记为重点单词 */
+    val isImportant: Boolean = false,
+    /** 单词配图路径（保存在应用私有目录；导入 JSON 时可暂为 data URI） */
+    val imagePath: String? = null,
+    /** 用户为单词录制的自定义音频路径（保存在应用私有目录；导入 JSON 时可暂为 data URI） */
+    val audioPath: String? = null
 )
 
 /** 一份词库（包含用户上传与软件内置） */

@@ -1,0 +1,165 @@
+package com.example.vocabapp.ocr
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import com.example.vocabapp.data.Word
+import com.googlecode.tesseract.android.TessBaseAPI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+
+/**
+ * 完全离线的图片单词识别：Tesseract4Android + eng/chi_sim 快速训练数据。
+ *
+ * 将识别出的文本按行解析为「英文单词 + 中文释义」，结果进入可编辑确认页，
+ * 用户核对/补全后再一键写入词库。
+ */
+object ImageWordRecognizer {
+    private const val LANGUAGES = "eng+chi_sim"
+    private val headerWords = setOf("word", "words", "meaning", "translation", "example", "单词", "释义", "中文", "意思", "词汇")
+
+    /** 首次使用时把 assets 中的训练数据复制到私有目录 */
+    private fun ensureTessData(context: Context) {
+        val outDir = File(context.filesDir, "tessdata")
+        if (!outDir.exists()) outDir.mkdirs()
+        for (lang in listOf("eng", "chi_sim")) {
+            val target = File(outDir, "$lang.traineddata")
+            if (target.exists() && target.length() > 1024) continue
+            val tmp = File(outDir, "$lang.traineddata.tmp")
+            try {
+                context.assets.open("tessdata/$lang.traineddata").use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output, 32 * 1024) }
+                }
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) tmp.delete()
+            } catch (e: Exception) {
+                tmp.delete()
+            }
+        }
+    }
+
+    suspend fun recognize(context: Context, uri: Uri): List<Word> = withContext(Dispatchers.IO) {
+        ensureTessData(context)
+        val targetDir = File(context.filesDir, "tessdata")
+        if (!File(targetDir, "eng.traineddata").exists() ||
+            !File(targetDir, "chi_sim.traineddata").exists()
+        ) return@withContext emptyList()
+
+        val bitmap = loadBitmap(context, uri) ?: return@withContext emptyList()
+        val api = TessBaseAPI()
+        try {
+            if (!api.init(context.filesDir.absolutePath, LANGUAGES)) return@withContext emptyList()
+            api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+            api.setImage(bitmap)
+            val text = api.getUTF8Text().orEmpty()
+            parseWords(text)
+        } catch (e: Exception) {
+            emptyList()
+        } finally {
+            runCatching { api.recycle() }
+            bitmap.recycle()
+        }
+    }
+
+    /** 直接从已识别文本解析词条（也便于粘贴 OCR 文本时复用） */
+    fun parseWords(text: String): List<Word> {
+        val seen = HashSet<String>()
+        val result = mutableListOf<Word>()
+        text.lineSequence()
+            .map { it.replace('\u00A0', ' ').trim() }
+            .filter { it.isNotEmpty() }
+            .forEach { rawLine ->
+                val line = rawLine.trim('.', '·', '-', '—', '*', '•')
+                if (line.length < 2) return@forEach
+                val parts = splitLine(line) ?: return@forEach
+                val (word, phonetic) = extractWordAndPhonetic(cleanWord(parts.first))
+                val meaning = cleanMeaning(parts.second)
+                if (word.isEmpty() || word.length > 60 || word.split(' ').size > 5) return@forEach
+                if (isHeader(word, meaning)) return@forEach
+                val key = word.lowercase(Locale.US)
+                if (seen.add(key)) {
+                    result.add(Word(word = word, meaning = meaning, phonetic = phonetic))
+                }
+            }
+        return result
+    }
+
+    private fun isHeader(word: String, meaning: String): Boolean {
+        val w = word.lowercase(Locale.US).trim('.', ':', '：')
+        val m = meaning.lowercase(Locale.US).trim()
+        return w in headerWords || (w.contains("单词") && m.contains("释")) ||
+            (w == "no." || w == "number")
+    }
+
+    private fun splitLine(line: String): Pair<String, String>? {
+        // 1. 显式分隔符：Tab、竖线、冒号、逗号、等号、连字符
+        val explicit = Regex("""\t|\||：|:|，|,|＝|=|\s+-\s+|—|–""")
+        val m = explicit.find(line)
+        if (m != null && m.range.first > 0) {
+            val left = line.substring(0, m.range.first).trim()
+            val right = line.substring(m.range.last + 1).trim()
+            if (left.isNotEmpty() && right.isNotEmpty()) return left to right
+        }
+        // 2. 英文 + 多个空格 + 中文/英文释义
+        val wideSpace = Regex("""^(.+?)\s{2,}(.+)$""").find(line)
+        if (wideSpace != null) {
+            return wideSpace.groupValues[1].trim() to wideSpace.groupValues[2].trim()
+        }
+        // 3. 英文单词紧接中文释义：apple苹果
+        val cjk = Regex("""[\u3400-\u9FFF]""").find(line)
+        if (cjk != null && cjk.range.first > 0) {
+            val left = line.substring(0, cjk.range.first).trim()
+            val right = line.substring(cjk.range.first).trim()
+            if (left.any { it.isAsciiLetter() } && left.split(' ').size <= 4) {
+                return left to right
+            }
+        }
+        // 4. 仅英文：保留为待补释义词条
+        if (line.all { it.isAsciiLetter() || it == '\'' || it == '-' || it.isWhitespace() }) {
+            return line to ""
+        }
+        return null
+    }
+
+    private fun cleanWord(value: String): String = value
+        .trim()
+        .trim('"', '\'', '“', '”', '(', ')', '[', ']', '.', ',', ';', ':', '：', '★', '·')
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+
+    /** 去掉 OCR 常见的行首序号与音标，音标单独保存 */
+    private fun extractWordAndPhonetic(value: String): Pair<String, String?> {
+        val noIndex = value.replace(Regex("""^\d+\s*[.、)）]\s*"""), "").trim()
+        val phoneticRegex = Regex("""[/\[]([^/\]]{2,60})[/\]]""")
+        val phonetic = phoneticRegex.find(noIndex)?.groupValues?.get(1)?.trim()
+        val clean = noIndex.replace(phoneticRegex, "").trim().trim('-', '·', ' ')
+        return clean to phonetic
+    }
+
+    private fun cleanMeaning(value: String): String = value
+        .trim()
+        .trim('"', '\'', '“', '”', '.', ',', ';', '·')
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+
+    private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'
+
+    private fun loadBitmap(context: Context, uri: Uri): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val maxEdge = 2000
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (longest / (sample * 2) >= maxEdge) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, options)
+        }
+    }
+}

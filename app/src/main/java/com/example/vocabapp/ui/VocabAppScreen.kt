@@ -2,12 +2,15 @@ package com.example.vocabapp.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
@@ -44,8 +47,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.School
@@ -99,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import com.example.vocabapp.MainViewModel
 import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.Deck
+import com.example.vocabapp.data.DeckExportFormat
 import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.LevelSystem
@@ -150,6 +159,8 @@ private sealed interface AppRoute {
     data class Recite(val config: ReciteConfig) : AppRoute
     data object Pronunciation : AppRoute
     data object FreeBrowseSetup : AppRoute
+    data class DeckEditor(val deckId: String) : AppRoute
+    data object DeckCreate : AppRoute
     data class FreeBrowse(val deck: Deck) : AppRoute
     data class Quiz(val config: QuizConfig) : AppRoute
     data object Pk : AppRoute
@@ -191,6 +202,12 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         viewModel.decks.value + viewModel.groups.value.map { it.asDeck() }
     }
     val context = LocalContext.current
+    val customAudioByWord = remember(viewModel.decks.value, viewModel.groups.value) {
+        (viewModel.decks.value.flatMap { it.words } + viewModel.groups.value.flatMap { it.words })
+            .mapNotNull { w -> w.audioPath?.let { w.word.trim().lowercase() to it } }
+            .distinctBy { it.first }
+            .toMap()
+    }
     DisposableEffect(Unit) { onDispose { WordAudioPlayer.stop() } }
 
     fun navigateTo(target: AppRoute) {
@@ -205,11 +222,20 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
     fun playWordAudio(word: String) {
         viewModel.pauseMusic()
-        WordAudioPlayer.play(context, word, onFinished = { viewModel.resumeMusic() })
+        WordAudioPlayer.play(
+            context, word,
+            customPath = customAudioByWord[word.trim().lowercase()],
+            onFinished = { viewModel.resumeMusic() }
+        )
     }
     fun playWordAudioAtSpeed(word: String, speed: Float) {
         viewModel.pauseMusic()
-        WordAudioPlayer.play(context, word, speed = speed, onFinished = { viewModel.resumeMusic() })
+        WordAudioPlayer.play(
+            context, word,
+            speed = speed,
+            customPath = customAudioByWord[word.trim().lowercase()],
+            onFinished = { viewModel.resumeMusic() }
+        )
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -251,6 +277,9 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         if (current is AppRoute.DeckDetail &&
             viewModel.decks.value.none { it.id == current.deckId }
         ) goBack()
+        if (current is AppRoute.DeckEditor &&
+            viewModel.decks.value.none { it.id == current.deckId }
+        ) goBack()
         if (current is AppRoute.GroupDetail &&
             viewModel.groups.value.none { it.id == current.groupId }
         ) goBack()
@@ -280,6 +309,28 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) viewModel.addBackgroundMusic(uris)
     }
+    var exportPayload by remember { mutableStateOf<ExportPayload?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(CreateDocumentWithName()) { uri: Uri? ->
+        val payload = exportPayload
+        exportPayload = null
+        if (uri != null && payload != null) {
+            coroutineScope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.text.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }
+            coroutineScope.launch { snackbarHostState.showSnackbar("已导出「${payload.fileName}」") }
+        }
+    }
+    fun requestExport(deck: Deck, format: DeckExportFormat, embedMedia: Boolean) {
+        coroutineScope.launch {
+            val text = viewModel.exportDeckText(deck, format, embedMedia)
+            exportPayload = ExportPayload(text, "${deck.name}.${format.extension}", format.mime)
+            exportLauncher.launch(deck.name to format.mime)
+        }
+    }
 
     val poolByDeckId = remember(allLearnDecks) {
         allLearnDecks.associate { it.id to it.words }
@@ -290,23 +341,24 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         value = withContext(Dispatchers.Default) {
             val seen = HashSet<String>()
             val pool = ArrayList<Word>()
-            decksSnapshot.forEach { deck ->
-                deck.words.forEach { word ->
-                    val key = word.word.trim().lowercase()
-                    if (key.isNotEmpty() && seen.add(key)) pool.add(word)
+            // 重点单词排在前面：首页单词板优先展示重点词，不足 5 个再补普通词
+            listOf(true, false).forEach { onlyImportant ->
+                decksSnapshot.forEach { deck ->
+                    deck.words.forEach { word ->
+                        if (word.isImportant == onlyImportant) {
+                            val key = word.word.trim().lowercase()
+                            if (key.isNotEmpty() && seen.add(key)) pool.add(word)
+                        }
+                    }
                 }
             }
             if (pool.isEmpty()) {
                 emptyList()
             } else {
                 val random = kotlin.random.Random(todayKey.toIntOrNull()?.toLong() ?: 0L)
-                val indices = HashSet<Int>()
-                val picked = ArrayList<Word>(5)
-                while (picked.size < 5 && indices.size < pool.size) {
-                    val idx = random.nextInt(pool.size)
-                    if (indices.add(idx)) picked.add(pool[idx])
-                }
-                picked
+                val importantCount = pool.count { it.isImportant }
+                (pool.subList(0, importantCount).shuffled(random) +
+                    pool.subList(importantCount, pool.size).shuffled(random)).take(5)
             }
         }
     }
@@ -534,6 +586,29 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 onGoToStudy = { navigateTo(AppRoute.Study) }
             )
 
+            is AppRoute.DeckEditor -> {
+                val deck = selectedDeck
+                if (deck != null && !deck.isBuiltIn) {
+                    DeckEditorScreen(
+                        deck = deck,
+                        onSaveDeck = { viewModel.saveDeck(it) },
+                        onRenameDeck = { viewModel.renameDeck(deck.id, it) },
+                        onExport = { format, embed -> requestExport(deck, format, embed) },
+                        onPlayAudio = ::playWordAudio,
+                        onSaveImage = { uri -> viewModel.saveWordImage(uri) },
+                        onSaveAudio = { uri -> viewModel.saveWordAudio(uri) },
+                        onBack = ::goBack
+                    )
+                }
+            }
+
+            AppRoute.DeckCreate -> DeckCreateScreen(
+                onSaveDeck = { name, words -> viewModel.createDeck(name, words) },
+                onSaveAudio = { uri -> viewModel.saveWordAudio(uri) },
+                onPlayAudio = ::playWordAudio,
+                onBack = ::goBack
+            )
+
             is AppRoute.DeckDetail -> {
                 val deck = selectedDeck
                 if (deck != null) {
@@ -541,6 +616,10 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                         deck = deck,
                         progress = viewModel.progress.value,
                         onPlayAudio = ::playWordAudio,
+                        onEdit = if (deck.isBuiltIn) null else { { navigateTo(AppRoute.DeckEditor(deck.id)) } },
+                        onExport = if (deck.isBuiltIn) null else ({ format: DeckExportFormat, embed: Boolean ->
+                            requestExport(deck, format, embed)
+                        }),
                         onBack = ::goBack
                     )
                 }
@@ -569,6 +648,9 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 onBack = ::goBack,
                 snackbarHostState = snackbarHostState,
                 actions = {
+                    IconButton(onClick = { navigateTo(AppRoute.DeckCreate) }) {
+                        Icon(Icons.Default.Add, contentDescription = "创建词库")
+                    }
                     TextButton(onClick = { showImportDialog = true }) {
                         Icon(
                             Icons.Default.FileUpload,
@@ -584,6 +666,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     decks = viewModel.decks.value,
                     padding = padding,
                     onDeckClick = { navigateTo(AppRoute.DeckDetail(it.id)) },
+                    onEditClick = { navigateTo(AppRoute.DeckEditor(it.id)) },
                     onDeleteClick = { deckToDelete = it }
                 )
             }
@@ -767,6 +850,7 @@ private fun DeckListScreen(
     decks: List<Deck>,
     padding: PaddingValues,
     onDeckClick: (Deck) -> Unit,
+    onEditClick: (Deck) -> Unit,
     onDeleteClick: (Deck) -> Unit
 ) {
     val builtIn = remember(decks) { decks.filter { it.isBuiltIn } }
@@ -784,16 +868,16 @@ private fun DeckListScreen(
             DeckGroupHeader("内置词库", builtIn.size, "软件自带词书 · 只读")
         }
         itemsIndexed(builtIn, key = { _, deck -> deck.id }) { idx, deck ->
-            DeckCard(deck, idx, onDeckClick, onDelete = {})
+            DeckCard(deck, idx, onDeckClick, onEdit = {}, onDelete = {})
         }
         item {
             Spacer(Modifier.height(8.dp))
-            DeckGroupHeader("导入词库", imported.size, "自行上传的词库 · 可删除")
+            DeckGroupHeader("我的词库", imported.size, "上传或自建 · 可编辑、导出与删除")
         }
         if (imported.isEmpty()) {
             item {
                 Text(
-                    "还没有导入词库 · 点击右上角「上传词库」添加",
+                    "还没有自建或上传词库 · 点击右上角「+」创建，或「上传词库」导入",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)
@@ -801,7 +885,7 @@ private fun DeckListScreen(
             }
         } else {
             itemsIndexed(imported, key = { _, deck -> deck.id }) { idx, deck ->
-                DeckCard(deck, idx + builtIn.size, onDeckClick, onDeleteClick)
+                DeckCard(deck, idx + builtIn.size, onDeckClick, onEditClick, onDeleteClick)
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
@@ -840,6 +924,7 @@ private fun DeckCard(
     deck: Deck,
     order: Int = 0,
     onClick: (Deck) -> Unit,
+    onEdit: (Deck) -> Unit,
     onDelete: (Deck) -> Unit
 ) {
     val timeLabel = remember(deck.createdAt) { formatTime(deck.createdAt) }
@@ -887,6 +972,9 @@ private fun DeckCard(
                 )
             }
             if (!deck.isBuiltIn) {
+                IconButton(onClick = { onEdit(deck) }) {
+                    Icon(Icons.Default.Edit, contentDescription = "编辑词库")
+                }
                 IconButton(onClick = { onDelete(deck) }) {
                     Icon(Icons.Default.Delete, contentDescription = "删除词库")
                 }
@@ -1001,6 +1089,8 @@ private fun DeckDetailScreen(
     deck: Deck,
     progress: Map<String, ProgressRecord>,
     onPlayAudio: (String) -> Unit,
+    onEdit: (() -> Unit)?,
+    onExport: ((DeckExportFormat, Boolean) -> Unit)?,
     onBack: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -1016,8 +1106,20 @@ private fun DeckDetailScreen(
         topBar = {
             AppTopBar(
                 title = deck.name,
-                subtitle = "${deck.words.size} 个单词 · 点击单词可发音",
-                onBack = onBack
+                subtitle = if (deck.isBuiltIn) "${deck.words.size} 个单词 · 内置只读" else "${deck.words.size} 个单词 · 点击单词可发音",
+                onBack = onBack,
+                actions = {
+                    if (onEdit != null) {
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Default.Edit, contentDescription = "编辑词库")
+                        }
+                    }
+                    if (onExport != null) {
+                        IconButton(onClick = { onExport(DeckExportFormat.JSON, true) }) {
+                            Icon(Icons.Default.FileDownload, contentDescription = "导出词库")
+                        }
+                    }
+                }
             )
         }
     ) { padding ->
@@ -1113,6 +1215,24 @@ private fun WordRow(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (word.isImportant) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = "重点单词",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    if (word.audioPath != null) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Default.AudioFile,
+                            contentDescription = "自定义音频",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                     PhoneticRow(word, onPlayAudio)
                     Spacer(Modifier.width(6.dp))
                     LevelBadge(level)
@@ -1128,9 +1248,28 @@ private fun WordRow(
                     )
                 }
             }
+            if (word.imagePath != null) {
+                Spacer(Modifier.width(8.dp))
+                WordImageThumb(word.imagePath, size = 48.dp)
+            }
         }
     }
 }
 
 private fun formatTime(timestamp: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+private data class ExportPayload(val text: String, val fileName: String, val mime: String)
+
+/** 导出词库文件，允许用户指定保存位置与文件名 */
+private class CreateDocumentWithName : ActivityResultContract<Pair<String, String>, Uri?>() {
+    override fun createIntent(context: Context, input: Pair<String, String>): Intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = input.second
+            putExtra(Intent.EXTRA_TITLE, input.first)
+        }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
+}

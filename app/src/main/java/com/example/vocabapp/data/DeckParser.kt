@@ -22,6 +22,9 @@ object DeckParser {
     private val meaningKeys = listOf("meaning", "translation", "definition", "trans", "释义", "中文", "意思", "翻译", "解释")
     private val exampleKeys = listOf("example", "sentence", "例句", "例子", "示例")
     private val phoneticKeys = listOf("phonetic", "phonetics", "reading", "ipa", "pronunciation", "音标", "读音")
+    private val importantKeys = listOf("important", "importantword", "重点", "星标", "star", "favorite")
+    private val imageKeys = listOf("image", "imagepath", "图片", "配图", "pic")
+    private val audioKeys = listOf("audio", "audiopath", "音频", "发音文件", "sound")
     private val headerWordKeys = setOf("word", "words", "term", "vocab", "vocabulary", "english", "单词", "英文", "英语")
     private val headerPhoneticKeys = setOf("phonetic", "phonetics", "reading", "ipa", "pronunciation", "音标", "读音")
     private val singleSeparators = listOf("：", ":", " - ", "—", "=", "＝", " -")
@@ -70,12 +73,16 @@ object DeckParser {
                             val key = keys.next().trim()
                             when (val value = root.get(key)) {
                                 is String -> addIfValid(raw, skipped, key, value.trim(), null, "词条")
-                                is JSONObject -> addIfValid(
-                                    raw, skipped, key,
-                                    firstString(value, meaningKeys) ?: "",
-                                    firstString(value, exampleKeys), "词条",
-                                    firstString(value, phoneticKeys)
-                                )
+                                is JSONObject -> {
+                                    val (important, image, audio) = extrasOf(value)
+                                    addIfValid(
+                                        raw, skipped, key,
+                                        firstString(value, meaningKeys) ?: "",
+                                        firstString(value, exampleKeys), "词条",
+                                        firstString(value, phoneticKeys),
+                                        important, image, audio
+                                    )
+                                }
                                 else -> skipped.add("词条 $key 的值格式不支持")
                             }
                         }
@@ -100,13 +107,17 @@ object DeckParser {
             val label = "第 ${idx + 1} 行"
             try {
                 when (val item = JSONTokener(line).nextValue()) {
-                    is JSONObject -> addIfValid(
-                        raw, skipped,
-                        firstString(item, wordKeys) ?: "",
-                        firstString(item, meaningKeys) ?: "",
-                        firstString(item, exampleKeys), label,
-                        firstString(item, phoneticKeys)
-                    )
+                    is JSONObject -> {
+                        val (important, image, audio) = extrasOf(item)
+                        addIfValid(
+                            raw, skipped,
+                            firstString(item, wordKeys) ?: "",
+                            firstString(item, meaningKeys) ?: "",
+                            firstString(item, exampleKeys), label,
+                            firstString(item, phoneticKeys),
+                            important, image, audio
+                        )
+                    }
                     is JSONArray -> if (item.length() >= 2) {
                         addIfValid(raw, skipped, item.optString(0), item.optString(1),
                             item.optString(2).takeIf { it.isNotEmpty() }, label)
@@ -137,14 +148,18 @@ object DeckParser {
         for (i in 0 until array.length()) {
             val label = "第 ${i + 1} 条"
             when (val item = array.get(i)) {
-                is JSONObject -> addIfValid(
-                    raw, skipped,
-                    firstString(item, wordKeys) ?: "",
-                    firstString(item, meaningKeys) ?: "",
-                    firstString(item, exampleKeys),
-                    label,
-                    firstString(item, phoneticKeys)
-                )
+                is JSONObject -> {
+                    val (important, image, audio) = extrasOf(item)
+                    addIfValid(
+                        raw, skipped,
+                        firstString(item, wordKeys) ?: "",
+                        firstString(item, meaningKeys) ?: "",
+                        firstString(item, exampleKeys),
+                        label,
+                        firstString(item, phoneticKeys),
+                        important, image, audio
+                    )
+                }
                 is JSONArray -> {
                     if (item.length() >= 2) {
                         val example = if (item.length() >= 3 && !item.isNull(2)) {
@@ -210,21 +225,24 @@ object DeckParser {
             val meaning: String
             val example: String?
             val phonetic: String?
+            val important: Boolean
             if (cols != null) {
                 val wi = findColumn(cols, headerWordKeys) ?: 0
                 val mi = findColumn(cols, meaningKeys) ?: 1
                 val pi = findColumn(cols, phoneticKeys)
                 val ei = findColumn(cols, exampleKeys)
+                val ii = findColumn(cols, importantKeys)
                 word = parts.getOrNull(wi).orEmpty().trim()
                 meaning = parts.getOrNull(mi).orEmpty().trim()
                 phonetic = pi?.let { parts.getOrNull(it)?.trim() }
                 example = ei?.let { parts.getOrNull(it)?.trim() }
-                    ?: parts.filterIndexed { i, _ -> i != wi && i != mi && i != pi }
-                        .joinToString(" ").trim().takeIf { it.isNotEmpty() }
+                important = ii?.let { parts.getOrNull(it)?.let(::isTruthy) } ?: false
             } else if (parts.size >= 2) {
                 word = parts[0].trim()
                 meaning = parts[1].trim()
-                example = parts.drop(2).joinToString(" ").trim().takeIf { it.isNotEmpty() }
+                important = parts.getOrNull(4)?.let(::isTruthy) ?: false
+                example = parts.drop(2).let { if (important) it.take(2) else it }
+                    .joinToString(" ").trim().takeIf { it.isNotEmpty() }
                 phonetic = null
             } else {
                 val pair = splitSingleSeparator(line)
@@ -236,8 +254,9 @@ object DeckParser {
                 meaning = pair.second
                 example = null
                 phonetic = null
+                important = false
             }
-            addIfValid(raw, skipped, word, meaning, example, label, phonetic)
+            addIfValid(raw, skipped, word, meaning, example, label, phonetic, important)
         }
         return finalize(raw, skipped)
     }
@@ -317,7 +336,10 @@ object DeckParser {
         meaning: String,
         example: String?,
         label: String,
-        phonetic: String? = null
+        phonetic: String? = null,
+        isImportant: Boolean = false,
+        imagePath: String? = null,
+        audioPath: String? = null
     ) {
         if (word.isEmpty() || meaning.isEmpty() || word.length > 120) {
             skipped.add("$label：缺少单词或释义")
@@ -328,10 +350,24 @@ object DeckParser {
                 word = word,
                 meaning = meaning,
                 example = example?.takeIf { it.isNotEmpty() },
-                phonetic = phonetic?.trim()?.takeIf { it.isNotEmpty() }
+                phonetic = phonetic?.trim()?.takeIf { it.isNotEmpty() },
+                isImportant = isImportant,
+                imagePath = imagePath?.trim()?.takeIf { it.isNotEmpty() },
+                audioPath = audioPath?.trim()?.takeIf { it.isNotEmpty() }
             )
         )
     }
+
+    /** 从 JSON 对象中读取扩展字段（重点、图片、音频） */
+    private fun extrasOf(obj: JSONObject): Triple<Boolean, String?, String?> {
+        val important = firstString(obj, importantKeys)?.let(::isTruthy) ?: false
+        val image = firstString(obj, imageKeys)
+        val audio = firstString(obj, audioKeys)
+        return Triple(important, image, audio)
+    }
+
+    private fun isTruthy(value: String): Boolean =
+        value.lowercase() in setOf("true", "1", "yes", "y", "是", "★", "重点", "important")
 
     /** 按单词（忽略大小写）去重，保持原有顺序 */
     private fun finalize(raw: List<Word>, skipped: List<String>): ParseResult {
