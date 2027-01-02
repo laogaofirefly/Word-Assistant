@@ -8,6 +8,7 @@ import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaRecorder
+import com.example.vocabapp.data.BuiltInDictionary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -196,9 +197,9 @@ class VoiceRecorder {
 }
 
 /**
- * 离线读音纠错：将录音与系统 TTS 合成的标准发音参考解码为 PCM，提取音量包络 / 过零率 / 高频亮度，
+ * 离线读音纠错：将录音与标准发音参考解码为 PCM，提取音量包络 / 过零率 / 高频亮度，
  * 用动态时间规整（DTW）对齐后给出节奏匹配、语速、清晰度评分及具体纠错提示。
- * 参考音由设备 TextToSpeech 实时合成并缓存，不再随包内置 44MB 音频。
+ * 参考音优先使用随包内置的真人录音（default_audio.bin），缺失时由设备 TextToSpeech 实时合成兜底。
  * 录音只在内存中即时分析，评测结束后立即丢弃：不写文件、不缓存、不上传，也不写入学习进度；
  * 纯声学对比用于纠正语速、重音节奏与吞音，音素级辨词可配合系统语音识别核对。
  */
@@ -300,7 +301,7 @@ object PronunciationCoach {
             rhythmScore = 0
             paceScore = 70
             matchScore = 0
-            tips += "该词暂无内置标准发音，无法做音色比对，请点「核对是否读对」检查读音"
+            tips += "该词暂无可用标准发音，无法做音色比对，请点「核对是否读对」检查读音"
         }
 
         if (clarity < 68) tips += "声音偏小或环境杂音较多，靠近麦克风在安静处再试一次"
@@ -357,21 +358,25 @@ object PronunciationCoach {
     private data class DecodedAudio(val pcm: FloatArray, val sampleRate: Int)
     private data class Frame(val rms: Float, val zcr: Float, val brightness: Float)
 
-    /** 取系统 TTS 合成的参考发音（内存缓存，最多 64 个词），失败返回 null */
+    /** 取标准发音参考音（内存缓存，最多 64 个词）：优先内置真人录音，缺失时用系统 TTS 合成 */
     private suspend fun loadReferenceAudio(context: Context, word: String): DecodedAudio? {
         val text = word.trim()
         val key = text.lowercase(Locale.US)
         if (key.isEmpty()) return null
         referenceCache[key]?.let { return it }
-        val file = File(context.cacheDir, "tts_ref_${key.hashCode()}.wav")
-        val ok = runCatching { TtsSpeaker.synthesizeToFile(context, text, 1f, file) }
-            .getOrDefault(false)
-        val bytes = if (ok && file.exists() && file.length() > 0) {
-            runCatching { file.readBytes() }.getOrNull()
-        } else {
-            null
-        }
-        runCatching { file.delete() }
+        val bytes = runCatching { BuiltInDictionary.audioBytes(context, text) }.getOrNull()
+            ?: run {
+                val file = File(context.cacheDir, "tts_ref_${key.hashCode()}.wav")
+                val ok = runCatching { TtsSpeaker.synthesizeToFile(context, text, 1f, file) }
+                    .getOrDefault(false)
+                val data = if (ok && file.exists() && file.length() > 0) {
+                    runCatching { file.readBytes() }.getOrNull()
+                } else {
+                    null
+                }
+                runCatching { file.delete() }
+                data
+            }
         val decoded = bytes?.let { decodeAudio(it) } ?: return null
         if (referenceCache.size >= 64) referenceCache.clear()
         referenceCache[key] = decoded

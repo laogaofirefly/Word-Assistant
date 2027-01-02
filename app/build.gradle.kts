@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.vocabapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 45
-        versionName = "0.37.0"
+        versionCode = 46
+        versionName = "0.38.0"
 
         // 只打包手机/平板通用的 arm 架构，去掉 x86/x86_64 模拟器库，控制 ML Kit 模型体积
         ndk {
@@ -52,6 +52,10 @@ android {
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
+    }
+    // 内置真人录音需按偏移直接读取（AssetFileDescriptor），不能被 AAPT 压缩
+    androidResources {
+        noCompress += "default_audio.bin"
     }
     packaging {
         resources {

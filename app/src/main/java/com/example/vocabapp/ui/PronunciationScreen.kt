@@ -76,6 +76,7 @@ import androidx.core.content.ContextCompat
 import com.example.vocabapp.audio.PronunciationAssessment
 import com.example.vocabapp.audio.PronunciationCoach
 import com.example.vocabapp.audio.VoiceRecorder
+import com.example.vocabapp.data.BuiltInDictionary
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.WordGroup
@@ -124,6 +125,11 @@ fun PronunciationScreen(
     val words = practiceWords
     val safeIndex = wordIndex.coerceIn(0, maxOf(0, words.size - 1))
     val word = words.getOrNull(safeIndex)
+    val hasRecordedAudio = remember(word?.word) {
+        val w = word
+        w != null && runCatching { BuiltInDictionary.hasRecordedAudio(context, w.word) }
+            .getOrDefault(false)
+    }
 
     var recording by remember { mutableStateOf(false) }
     var evaluating by remember { mutableStateOf(false) }
@@ -330,7 +336,11 @@ fun PronunciationScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            if (word.hasAudio) "有标准发音" else "无内置发音",
+                            when {
+                                hasRecordedAudio -> "真人录音"
+                                word.hasAudio -> "系统合成发音"
+                                else -> "无发音"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
