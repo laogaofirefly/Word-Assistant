@@ -85,7 +85,9 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.ocr.ImageWordRecognizer
 import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.LocalAdaptiveWindow
 import com.example.vocabapp.ui.theme.appear
+import com.example.vocabapp.ui.theme.glassCard
 import com.example.vocabapp.ui.theme.glassEdge
 import com.example.vocabapp.ui.theme.pressClickable
 import kotlinx.coroutines.launch
@@ -370,13 +372,37 @@ private fun CreateMethodChooseScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.appear(1)
             )
-            CreateModeCard(
-                index = 2,
-                icon = Icons.Default.Image,
-                title = "图片识别单词",
-                desc = "选择词表照片或截图，离线自动识别英文单词与中文释义，核对修改后一键生成词库。",
-                onClick = onPickImage
-            )
+            @Composable fun ModeCards(rowLayout: Boolean) {
+                val cardModifier: (Int) -> Modifier = { idx ->
+                    (if (rowLayout) Modifier.weight(1f) else Modifier).appear(idx)
+                }
+                if (rowLayout) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CreateModeCard(2, Icons.Default.Image, "图片识别单词",
+                            "选择词表照片或截图，离线自动识别英文单词与中文释义，核对修改后一键生成词库。",
+                            modifier = cardModifier(2), onClick = onPickImage)
+                        CreateModeCard(3, Icons.Default.Edit, "常规输入",
+                            "打开即呼出键盘，逐词输入单词与释义，可为每个单词添加自定义音频与配图。",
+                            modifier = cardModifier(3), onClick = onRegular)
+                        CreateModeCard(4, Icons.Default.Keyboard, "键盘快速输入",
+                            "进入即弹出编辑页与键盘：输入单词回车 → 输入释义回车 → 自动进入下一个单词。",
+                            modifier = cardModifier(4), onClick = onFastType)
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CreateModeCard(2, Icons.Default.Image, "图片识别单词",
+                            "选择词表照片或截图，离线自动识别英文单词与中文释义，核对修改后一键生成词库。",
+                            modifier = cardModifier(2), onClick = onPickImage)
+                        CreateModeCard(3, Icons.Default.Edit, "常规输入",
+                            "打开即呼出键盘，逐词输入单词与释义，可为每个单词添加自定义音频与配图。",
+                            modifier = cardModifier(3), onClick = onRegular)
+                        CreateModeCard(4, Icons.Default.Keyboard, "键盘快速输入",
+                            "进入即弹出编辑页与键盘：输入单词回车 → 输入释义回车 → 自动进入下一个单词。",
+                            modifier = cardModifier(4), onClick = onFastType)
+                    }
+                }
+            }
+            ModeCards(rowLayout = LocalAdaptiveWindow.current.useSplitLayout)
             if (ocrLoading) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -391,20 +417,6 @@ private fun CreateMethodChooseScreen(
             if (ocrError != null) {
                 Text(ocrError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            CreateModeCard(
-                index = 3,
-                icon = Icons.Default.Edit,
-                title = "常规输入",
-                desc = "打开即呼出键盘，逐词输入单词与释义，可为每个单词添加自定义音频与配图。",
-                onClick = onRegular
-            )
-            CreateModeCard(
-                index = 4,
-                icon = Icons.Default.Keyboard,
-                title = "键盘快速输入",
-                desc = "进入即弹出编辑页与键盘：输入单词回车 → 输入释义回车 → 自动进入下一个单词。",
-                onClick = onFastType
-            )
             TextButton(onClick = { showPaste = !showPaste }) {
                 Text(if (showPaste) "收起文本识别" else "已有识别文本？粘贴解析")
             }
@@ -434,15 +446,14 @@ private fun CreateModeCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     desc: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .pressClickable(onClick = onClick)
-            .glassEdge()
-            .appear(index),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            .glassCard(),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(

@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -19,8 +21,10 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -57,40 +61,40 @@ private val AppFontFamily = FontFamily(
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
-/** 半透明白/蓝紫磨砂面板，让圆角卡片呈现玻璃质感且保持清晰对比度 */
+/** 现代柔和极光玻璃配色：清爽靛蓝主色、通透层叠面板与低刺激辅助色 */
 private val AppColorScheme = lightColorScheme(
-    primary = Color(0xFF4F62D9),
+    primary = Color(0xFF4D5BD6),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF6E82FF).copy(alpha = 0.20f),
+    primaryContainer = Color(0xFF6E82FF).copy(alpha = 0.18f),
     onPrimaryContainer = Color(0xFF1B285E),
-    secondary = Color(0xFF5B546D),
+    secondary = Color(0xFF5A5872),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFF8B7FA8).copy(alpha = 0.18f),
-    onSecondaryContainer = Color(0xFF2B2340),
-    tertiary = Color(0xFF865468),
+    secondaryContainer = Color(0xFF8B85B4).copy(alpha = 0.16f),
+    onSecondaryContainer = Color(0xFF2B2740),
+    tertiary = Color(0xFFB96A8B),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFC77D9A).copy(alpha = 0.20f),
+    tertiaryContainer = Color(0xFFE6A3BF).copy(alpha = 0.22f),
     onTertiaryContainer = Color(0xFF4A1F30),
-    background = Color(0xFFEDF1FF),
-    onBackground = Color(0xFF1A1A26),
-    surface = Color(0xFFFFFFFF).copy(alpha = 0.68f),
-    onSurface = Color(0xFF1A1A26),
-    surfaceVariant = Color(0xFFFFFFFF).copy(alpha = 0.76f),
-    onSurfaceVariant = Color(0xFF3C4056),
-    surfaceContainerLowest = Color(0xFFFFFFFF).copy(alpha = 0.90f),
-    surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = 0.78f),
-    surfaceContainer = Color(0xFFFFFFFF).copy(alpha = 0.84f),
-    surfaceContainerHigh = Color(0xFFF7F9FF).copy(alpha = 0.94f),
+    background = Color(0xFFEEF2FF),
+    onBackground = Color(0xFF191B2B),
+    surface = Color(0xFFFFFFFF).copy(alpha = 0.72f),
+    onSurface = Color(0xFF191B2B),
+    surfaceVariant = Color(0xFFFFFFFF).copy(alpha = 0.80f),
+    onSurfaceVariant = Color(0xFF3B4059),
+    surfaceContainerLowest = Color(0xFFFFFFFF).copy(alpha = 0.94f),
+    surfaceContainerLow = Color(0xFFFFFFFF).copy(alpha = 0.82f),
+    surfaceContainer = Color(0xFFFFFFFF).copy(alpha = 0.88f),
+    surfaceContainerHigh = Color(0xFFF7F9FF).copy(alpha = 0.96f),
     surfaceContainerHighest = Color(0xFFF3F6FF).copy(alpha = 0.98f),
     outline = Color(0xFF6E7392),
-    outlineVariant = Color(0xFFCCD2E8),
+    outlineVariant = Color(0xFFCFD5EA),
     error = Color(0xFFC5332B),
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD6).copy(alpha = 0.92f),
@@ -181,13 +185,59 @@ fun Modifier.glassEdge(
         if (emphasized) 0.90f else 0.76f
     }
     val bottomAlpha = if (dark) 0.08f else 0.18f
-    return border(
-        width = 1.dp,
-        brush = Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = topAlpha), Color.White.copy(alpha = bottomAlpha))
-        ),
-        shape = shape
-    )
+    val ambient = if (dark) Color.Black.copy(alpha = 0.45f) else Color(0xFF5260B8).copy(alpha = 0.10f)
+    val spot = if (dark) Color.Black.copy(alpha = 0.60f) else Color(0xFF5260B8).copy(alpha = 0.14f)
+    return this
+        .shadow(
+            elevation = if (emphasized) 8.dp else 3.dp,
+            shape = shape,
+            ambientColor = ambient,
+            spotColor = spot
+        )
+        .border(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = topAlpha), Color.White.copy(alpha = bottomAlpha))
+            ),
+            shape = shape
+        )
+}
+
+/** 现代层叠玻璃卡片：柔和投影 + 渐变半透明底 + 高光描边 */
+@Composable
+fun Modifier.glassCard(
+    shape: Shape = MaterialTheme.shapes.large,
+    emphasized: Boolean = false
+): Modifier {
+    val dark = LocalAppDarkTheme.current
+    val tint = if (dark) {
+        Color.White.copy(alpha = if (emphasized) 0.14f else 0.09f)
+    } else {
+        Color.White.copy(alpha = if (emphasized) 0.90f else 0.80f)
+    }
+    val ambient = if (dark) Color.Black.copy(alpha = 0.50f) else Color(0xFF5260B8).copy(alpha = 0.12f)
+    val spot = if (dark) Color.Black.copy(alpha = 0.65f) else Color(0xFF5260B8).copy(alpha = 0.16f)
+    return this
+        .shadow(
+            elevation = if (emphasized) 10.dp else 4.dp,
+            shape = shape,
+            ambientColor = ambient,
+            spotColor = spot
+        )
+        .background(
+            Brush.verticalGradient(listOf(tint, tint.copy(alpha = tint.alpha * 0.82f))),
+            shape = shape
+        )
+        .border(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (dark) if (emphasized) 0.48f else 0.24f else if (emphasized) 0.90f else 0.76f),
+                    Color.White.copy(alpha = if (dark) 0.08f else 0.18f)
+                )
+            ),
+            shape = shape
+        )
 }
 
 @Composable
@@ -196,23 +246,27 @@ fun VocabTheme(
     darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val window = rememberAdaptiveWindow()
+    val effectiveFontScale = (fontScale * window.fontBoost).coerceAtMost(1.5f)
     CompositionLocalProvider(
-        LocalAppFontScale provides fontScale,
-        LocalAppDarkTheme provides darkTheme
+        LocalAppFontScale provides effectiveFontScale,
+        LocalAppDarkTheme provides darkTheme,
+        LocalAdaptiveWindow provides window
     ) {
         MaterialTheme(
             colorScheme = if (darkTheme) AppDarkColorScheme else AppColorScheme,
-            typography = scaledTypography(fontScale),
+            typography = scaledTypography(effectiveFontScale),
             shapes = AppShapes,
             content = content
         )
     }
 }
 
-/** 全局背景：柔和渐变光晕 + 可选自定义图片（Android 12+ 静态磨砂模糊），保证前景文字清晰 */
+/** 全局背景：柔和极光渐变光晕 + 可选自定义图片；大屏自动居中限制内容宽度，避免横向拉伸 */
 @Composable
 fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
     val dark = LocalAppDarkTheme.current
+    val window = LocalAdaptiveWindow.current
     val bitmap by produceState<Bitmap?>(null, backgroundPath) {
         value = if (backgroundPath == null) null else withContext(Dispatchers.IO) {
             runCatching {
@@ -228,27 +282,35 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
         }
     }
     val baseBrush = if (dark) {
-        Brush.linearGradient(listOf(Color(0xFF0D0F1B), Color(0xFF171A2C), Color(0xFF101626)))
+        Brush.linearGradient(listOf(Color(0xFF0C0F1A), Color(0xFF171B2E), Color(0xFF0F1626)))
     } else {
-        Brush.linearGradient(listOf(Color(0xFFEDF1FF), Color(0xFFF8F2FF), Color(0xFFE7F6FF)))
+        Brush.linearGradient(listOf(Color(0xFFEDF1FF), Color(0xFFF9F3FF), Color(0xFFE6F7FF)))
     }
     val glowBrush = Brush.linearGradient(
         colors = if (dark) {
             listOf(
-                Color(0xFF6B5CE7).copy(alpha = 0.14f),
+                Color(0xFF6B5CE7).copy(alpha = 0.16f),
                 Color.Transparent,
-                Color(0xFF3BB6D6).copy(alpha = 0.10f)
+                Color(0xFF3BB6D6).copy(alpha = 0.12f)
             )
         } else {
             listOf(
-                Color(0xFF7D96FF).copy(alpha = 0.20f),
+                Color(0xFF7D96FF).copy(alpha = 0.22f),
                 Color.Transparent,
-                Color(0xFFF2A8D8).copy(alpha = 0.18f)
+                Color(0xFFF2A8D8).copy(alpha = 0.20f)
             )
+        }
+    )
+    val auroraBrush = Brush.radialGradient(
+        colors = if (dark) {
+            listOf(Color(0xFF8B7CFF).copy(alpha = 0.14f), Color.Transparent)
+        } else {
+            listOf(Color(0xFFB9C6FF).copy(alpha = 0.26f), Color.Transparent)
         }
     )
     Box(Modifier.fillMaxSize().background(baseBrush)) {
         Box(Modifier.fillMaxSize().background(glowBrush))
+        Box(Modifier.fillMaxSize().background(auroraBrush))
         val bmp = bitmap
         if (bmp != null) {
             Image(
@@ -265,8 +327,15 @@ fun AppBackdrop(backgroundPath: String?, content: @Composable () -> Unit) {
                 )
             )
         }
-        Box(Modifier.fillMaxSize().clipToBounds()) {
-            content()
+        Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.TopCenter) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = window.maxContentWidth)
+                    .padding(horizontal = window.horizontalPadding)
+            ) {
+                content()
+            }
         }
     }
 }

@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,8 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,16 +58,17 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.ui.theme.GlassIconButton
+import com.example.vocabapp.ui.theme.LocalAdaptiveWindow
 import com.example.vocabapp.ui.theme.SmoothProgress
 import com.example.vocabapp.ui.theme.appear
-import com.example.vocabapp.ui.theme.glassEdge
+import com.example.vocabapp.ui.theme.glassCard
 import com.example.vocabapp.ui.theme.pressClickable
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 首页：今日单词板 + 背诵 / 复习两大板块，更多入口收敛到右上角菜单 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 首页：今日单词板 + 背诵 / 复习两大板块；平板端自动展开双栏与平铺快捷入口 */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     dailyWords: List<Word>,
@@ -85,7 +88,23 @@ fun HomeScreen(
     onOpenCheck: () -> Unit
 ) {
     val dateLabel = remember { SimpleDateFormat("M月d日", Locale.CHINESE).format(Date()) }
+    val window = LocalAdaptiveWindow.current
+    val split = window.useSplitLayout
     var menuExpanded by remember { mutableStateOf(false) }
+    val spacing = window.cardSpacing
+    val hPadding = if (split) 20.dp else 16.dp
+    val vPadding = if (window.isTablet) 14.dp else 10.dp
+
+    val quickEntries = listOf(
+        Triple(Icons.Default.FolderOpen, "词库", onOpenDecks),
+        Triple(Icons.AutoMirrored.Filled.MenuBook, "单词小组", onOpenGroups),
+        Triple(Icons.Default.PlayArrow, "自由刷词", onOpenFreeBrowse),
+        Triple(Icons.Default.Mic, "读音纠错", onOpenPronunciation),
+        Triple(Icons.Default.SportsEsports, "局域网 PK", onOpenPk),
+        Triple(Icons.AutoMirrored.Filled.FactCheck, "单词检查", onOpenCheck),
+        Triple(Icons.Default.BarChart, "学习统计", onOpenStats),
+        Triple(Icons.Default.Settings, "设置", onOpenSettings)
+    )
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -108,45 +127,25 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    GlassIconButton(Icons.Default.FolderOpen, "词库", onOpenDecks)
-                    Spacer(Modifier.width(4.dp))
-                    Box {
-                        GlassIconButton(Icons.Default.MoreVert, "更多", onClick = { menuExpanded = true })
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
-                        ) {
-                            MenuItem(Icons.Default.FolderOpen, "单词小组") {
-                                menuExpanded = false
-                                onOpenGroups()
-                            }
-                            MenuItem(Icons.Default.PlayArrow, "自由刷词") {
-                                menuExpanded = false
-                                onOpenFreeBrowse()
-                            }
-                            MenuItem(Icons.Default.Mic, "读音纠错") {
-                                menuExpanded = false
-                                onOpenPronunciation()
-                            }
-                            HorizontalDivider()
-                            MenuItem(Icons.Default.SportsEsports, "局域网 PK") {
-                                menuExpanded = false
-                                onOpenPk()
-                            }
-                            MenuItem(Icons.AutoMirrored.Filled.FactCheck, "单词检查") {
-                                menuExpanded = false
-                                onOpenCheck()
-                            }
-                            HorizontalDivider()
-                            MenuItem(Icons.Default.BarChart, "学习统计") {
-                                menuExpanded = false
-                                onOpenStats()
-                            }
-                            MenuItem(Icons.Default.Settings, "设置") {
-                                menuExpanded = false
-                                onOpenSettings()
+                    if (!split) {
+                        GlassIconButton(Icons.Default.FolderOpen, "词库", onOpenDecks)
+                        Spacer(Modifier.width(4.dp))
+                        Box {
+                            GlassIconButton(Icons.Default.MoreVert, "更多", onClick = { menuExpanded = true })
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                quickEntries.drop(1).forEach { (icon, label, action) ->
+                                    MenuItem(icon, label) {
+                                        menuExpanded = false
+                                        action()
+                                    }
+                                }
                             }
                         }
+                    } else {
+                        GlassIconButton(Icons.Default.Settings, "设置", onOpenSettings)
                     }
                 }
             )
@@ -157,114 +156,78 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = hPadding, vertical = vPadding),
+            verticalArrangement = Arrangement.spacedBy(spacing)
         ) {
-            // 今日单词板
-            Card(
-                modifier = Modifier.fillMaxWidth().glassEdge().appear(0),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "今日单词板",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            "每日 5 词 · 点击发音",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            if (split) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1.05f),
+                        verticalArrangement = Arrangement.spacedBy(spacing)
+                    ) {
+                        DailyWordsCard(dailyWords, onPlayAudio, Modifier.appear(0))
+                        LevelProgressCard(levelInfo, onOpenStats, Modifier.appear(2))
                     }
-                    Spacer(Modifier.height(6.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                    if (dailyWords.isEmpty()) {
-                        Text(
-                            "暂无单词，请先导入词库",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 20.dp)
-                        )
-                    } else {
-                        dailyWords.forEachIndexed { idx, word ->
-                            if (idx > 0) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                    thickness = 0.5.dp
-                                )
-                            }
-                            DailyWordRow(word, onPlayAudio)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(spacing)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            HomeModuleCard(
+                                title = "背诵",
+                                subtitle = "选词背诵 · 三轮巩固",
+                                badge = "开始背诵",
+                                icon = Icons.AutoMirrored.Filled.MenuBook,
+                                highlighted = true,
+                                tall = true,
+                                modifier = Modifier.weight(1f).appear(1),
+                                onClick = onOpenRecite
+                            )
+                            HomeModuleCard(
+                                title = "复习",
+                                subtitle = "艾宾浩斯 · 今日巩固",
+                                badge = if (dueCount > 0) "待复习 $dueCount 词" else "今日已完成",
+                                icon = Icons.AutoMirrored.Filled.FactCheck,
+                                highlighted = false,
+                                tall = true,
+                                modifier = Modifier.weight(1f).appear(2),
+                                onClick = onOpenReview
+                            )
                         }
+                        QuickEntriesCard(quickEntries, Modifier.appear(3))
                     }
                 }
-            }
-
-            // 背诵 / 复习两大板块
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HomeModuleCard(
-                    title = "背诵",
-                    subtitle = "选词背诵 · 三轮巩固",
-                    badge = "开始背诵",
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                    highlighted = true,
-                    modifier = Modifier.weight(1f).appear(1),
-                    onClick = onOpenRecite
-                )
-                HomeModuleCard(
-                    title = "复习",
-                    subtitle = "艾宾浩斯 · 今日巩固",
-                    badge = if (dueCount > 0) "待复习 $dueCount 词" else "今日已完成",
-                    icon = Icons.AutoMirrored.Filled.FactCheck,
-                    highlighted = false,
-                    modifier = Modifier.weight(1f).appear(2),
-                    onClick = onOpenReview
-                )
-            }
-
-            // 等级进度条：点击进入统计
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pressClickable(onClick = onOpenStats)
-                    .glassEdge()
-                    .appear(3),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Lv.${levelInfo.level} · ${levelInfo.title}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            "今日 +${levelInfo.todayXp} XP",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Icon(
-                            Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    SmoothProgress(progress = { levelInfo.progress.coerceIn(0f, 1f) })
+            } else {
+                DailyWordsCard(dailyWords, onPlayAudio, Modifier.appear(0))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeModuleCard(
+                        title = "背诵",
+                        subtitle = "选词背诵 · 三轮巩固",
+                        badge = "开始背诵",
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        highlighted = true,
+                        tall = false,
+                        modifier = Modifier.weight(1f).appear(1),
+                        onClick = onOpenRecite
+                    )
+                    HomeModuleCard(
+                        title = "复习",
+                        subtitle = "艾宾浩斯 · 今日巩固",
+                        badge = if (dueCount > 0) "待复习 $dueCount 词" else "今日已完成",
+                        icon = Icons.AutoMirrored.Filled.FactCheck,
+                        highlighted = false,
+                        tall = false,
+                        modifier = Modifier.weight(1f).appear(2),
+                        onClick = onOpenReview
+                    )
                 }
+                LevelProgressCard(levelInfo, onOpenStats, Modifier.appear(3))
             }
             Spacer(Modifier.height(4.dp))
         }
@@ -288,11 +251,68 @@ private fun MenuItem(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun DailyWordsCard(
+    dailyWords: List<Word>,
+    onPlayAudio: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val window = LocalAdaptiveWindow.current
+    Card(
+        modifier = modifier.fillMaxWidth().glassCard(),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.padding(horizontal = if (window.isTablet) 20.dp else 16.dp, vertical = if (window.isTablet) 18.dp else 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.AutoMirrored.Filled.MenuBook,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "今日单词板",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "每日 5 词 · 点击发音",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            if (dailyWords.isEmpty()) {
+                Text(
+                    "暂无单词，请先导入词库",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                dailyWords.forEachIndexed { idx, word ->
+                    if (idx > 0) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            thickness = 0.5.dp
+                        )
+                    }
+                    DailyWordRow(word, onPlayAudio)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DailyWordRow(word: Word, onPlayAudio: (String) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .pressClickable { if (word.hasAudio) onPlayAudio(word.word) }
+            .pressClickable(enabled = word.hasAudio) { onPlayAudio(word.word) }
             .padding(vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -316,15 +336,113 @@ private fun DailyWordRow(word: Word, onPlayAudio: (String) -> Unit) {
 }
 
 @Composable
+private fun LevelProgressCard(
+    levelInfo: LevelInfo,
+    onOpenStats: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val window = LocalAdaptiveWindow.current
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .pressClickable(onClick = onOpenStats)
+            .glassCard(),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            Modifier.padding(
+                horizontal = if (window.isTablet) 20.dp else 16.dp,
+                vertical = if (window.isTablet) 16.dp else 12.dp
+            )
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Lv.${levelInfo.level} · ${levelInfo.title}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "今日 +${levelInfo.todayXp} XP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            SmoothProgress(progress = { levelInfo.progress.coerceIn(0f, 1f) })
+        }
+    }
+}
+
+/** 平板端把原先藏在「更多」菜单里的入口平铺为触控友好的玻璃胶囊 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickEntriesCard(
+    entries: List<Triple<ImageVector, String, () -> Unit>>,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth().glassCard(),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                "更多功能",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                entries.forEach { (icon, label, action) ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                        modifier = Modifier.pressClickable(onClick = action)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(label, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeModuleCard(
     title: String,
     subtitle: String,
     badge: String,
     icon: ImageVector,
     highlighted: Boolean,
+    tall: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val window = LocalAdaptiveWindow.current
     val container = if (highlighted) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -337,20 +455,20 @@ private fun HomeModuleCard(
     }
     Card(
         modifier = modifier
-            .height(152.dp)
+            .height(if (tall) 200.dp else 152.dp)
             .pressClickable(onClick = onClick)
-            .glassEdge(),
+            .glassCard(emphasized = highlighted),
         colors = CardDefaults.cardColors(containerColor = container),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
+            modifier = Modifier.fillMaxSize().padding(if (window.isTablet) 18.dp else 14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(if (window.isTablet) 48.dp else 40.dp)
+                    .clip(RoundedCornerShape(if (window.isTablet) 16.dp else 13.dp))
                     .background(
                         if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                         else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
@@ -361,7 +479,7 @@ private fun HomeModuleCard(
                     icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(if (window.isTablet) 26.dp else 22.dp)
                 )
             }
             Column {
@@ -380,7 +498,7 @@ private fun HomeModuleCard(
                 )
                 Spacer(Modifier.height(8.dp))
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,12 +23,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** 统一的圆角玻璃图标按钮，供页面顶栏与首页共用 */
+/** 统一的圆角玻璃图标按钮：手机 40dp / 平板 48dp 触控尺寸 */
 @Composable
 fun GlassIconButton(
     icon: ImageVector,
@@ -39,12 +35,13 @@ fun GlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val window = LocalAdaptiveWindow.current
+    val size = window.iconButtonSize
+    val shape = RoundedCornerShape(if (window.isTablet) 16.dp else 13.dp)
     Box(
         modifier = modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
-            .glassEdge(RoundedCornerShape(13.dp))
+            .size(size)
+            .glassCard(shape)
             .pressClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -52,12 +49,12 @@ fun GlassIconButton(
             icon,
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(if (window.isTablet) 23.dp else 21.dp)
         )
     }
 }
 
-/** 统一的圆角玻璃返回栏：返回胶囊 + 标题（可选副标题） + 右侧操作区 */
+/** 统一的悬浮胶囊顶栏：返回按钮 + 标题（可选副标题） + 右侧操作区，平板自动加大留白 */
 @Composable
 fun AppTopBar(
     title: String,
@@ -66,39 +63,53 @@ fun AppTopBar(
     backDescription: String = "返回",
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    Row(
+    val window = LocalAdaptiveWindow.current
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        GlassIconButton(
-            icon = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = backDescription,
-            onClick = onBack
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
+            .padding(
+                horizontal = if (window.isTablet) 4.dp else 12.dp,
+                vertical = if (window.isTablet) 8.dp else 6.dp
             )
-            if (subtitle != null) {
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassCard(MaterialTheme.shapes.medium)
+                .padding(
+                    horizontal = if (window.isTablet) 14.dp else 8.dp,
+                    vertical = if (window.isTablet) 8.dp else 6.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (window.isTablet) 12.dp else 10.dp)
+        ) {
+            GlassIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = backDescription,
+                onClick = onBack
+            )
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (window.isTablet) 8.dp else 6.dp),
+                content = actions
+            )
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            content = actions
-        )
     }
 }
 

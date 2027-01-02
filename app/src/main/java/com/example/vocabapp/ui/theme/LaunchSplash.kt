@@ -91,7 +91,7 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
             listOf(Color(0xFF7D96FF).copy(alpha = 0.28f), Color.Transparent, Color(0xFFF2A8D8).copy(alpha = 0.24f))
         }
     )
-    val accent = if (darkTheme) Color(0xFFBDC8FF) else Color(0xFF4F62D9)
+    val accent = if (darkTheme) Color(0xFFBDC8FF) else Color(0xFF4D5BD6)
     val textPrimary = if (darkTheme) Color(0xFFF0F2FA) else Color(0xFF1A1A26)
     val textSecondary = if (darkTheme) Color(0xFFB4BCD4) else Color(0xFF4B4F68)
 

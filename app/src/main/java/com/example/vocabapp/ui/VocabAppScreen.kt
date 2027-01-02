@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -128,6 +129,7 @@ import com.example.vocabapp.ui.theme.EaseInCubic
 import com.example.vocabapp.ui.theme.EaseOutExpo
 import com.example.vocabapp.ui.theme.AppBackdrop
 import com.example.vocabapp.ui.theme.AppTopBar
+import com.example.vocabapp.ui.theme.LocalAdaptiveWindow
 import com.example.vocabapp.ui.theme.LaunchSplash
 import com.example.vocabapp.ui.theme.NavDirection
 import com.example.vocabapp.ui.theme.SmoothProgress
@@ -945,8 +947,48 @@ private fun DeckListScreen(
 ) {
     val builtIn = remember(decks) { decks.filter { it.isBuiltIn } }
     val imported = remember(decks) { decks.filterNot { it.isBuiltIn } }
+    val window = LocalAdaptiveWindow.current
     if (builtIn.isEmpty() && imported.isEmpty()) {
         EmptyDecksState(padding)
+        return
+    }
+    val cardGap = 12.dp
+    if (window.useSplitLayout) {
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 340.dp),
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(cardGap),
+            horizontalArrangement = Arrangement.spacedBy(cardGap)
+        ) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                DeckGroupHeader("内置词库", builtIn.size, "软件自带词书 · 只读")
+            }
+            gridItemsIndexed(builtIn, key = { _, deck -> deck.id }) { idx, deck ->
+                DeckCard(deck, idx, onDeckClick, onEdit = {}, onDelete = {})
+            }
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Spacer(Modifier.height(8.dp))
+                DeckGroupHeader("我的词库", imported.size, "上传或自建 · 可编辑、导出与删除")
+            }
+            if (imported.isEmpty()) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        "还没有自建或上传词库 · 点右上角「创建词库」可使用图片识别单词，或「上传词库」导入",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)
+                    )
+                }
+            } else {
+                gridItemsIndexed(imported, key = { _, deck -> deck.id }) { idx, deck ->
+                    DeckCard(deck, idx + builtIn.size, onDeckClick, onEditClick, onDeleteClick)
+                }
+            }
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Spacer(Modifier.height(8.dp))
+            }
+        }
         return
     }
     LazyColumn(
