@@ -1,7 +1,9 @@
 package com.example.vocabapp.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.Image
@@ -30,14 +32,40 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** 从应用私有目录异步加载单词配图并缓存为 ImageBitmap */
+/** 进程级配图缓存：按字节计容，避免同一张图在列表滚动时反复解码、占用过多内存 */
+private val wordImageCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int =
+        (value.rowBytes * value.height).coerceAtLeast(1)
+}
+
+/** 按目标最大边长采样解码，避免用户导入的高分辨率照片全尺寸解码导致卡顿与 OOM */
+private fun decodeSampledBitmap(path: String, maxSizePx: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > maxSizePx || bounds.outHeight / sample > maxSizePx) {
+        sample *= 2
+    }
+    return BitmapFactory.decodeFile(
+        path,
+        BitmapFactory.Options().apply { inSampleSize = sample }
+    )
+}
+
+/** 从应用私有目录异步加载单词配图，带采样缩放与进程级缓存 */
 @Composable
-fun rememberWordImage(path: String?): ImageBitmap? {
-    return produceState<ImageBitmap?>(initialValue = null, path) {
+fun rememberWordImage(path: String?, maxSizePx: Int = 512): ImageBitmap? {
+    if (path != null) {
+        wordImageCache.get(path)?.let { return it.asImageBitmap() }
+    }
+    return produceState<ImageBitmap?>(initialValue = null, path, maxSizePx) {
         value = withContext(Dispatchers.IO) {
             val file = path?.let { File(it) }?.takeIf { it.exists() } ?: return@withContext null
             runCatching {
-                BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+                decodeSampledBitmap(file.absolutePath, maxSizePx)
+                    ?.also { wordImageCache.put(path, it) }
+                    ?.asImageBitmap()
             }.getOrNull()
         }
     }.value
@@ -50,7 +78,8 @@ fun WordImageThumb(
     modifier: Modifier = Modifier,
     size: Dp = 52.dp
 ) {
-    val bitmap = rememberWordImage(path)
+    val maxSizePx = (size.value * 4f).toInt().coerceIn(256, 1024)
+    val bitmap = rememberWordImage(path, maxSizePx)
     Box(
         modifier = modifier
             .size(size)

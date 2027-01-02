@@ -113,10 +113,9 @@ import com.example.vocabapp.MainViewModel
 import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.DeckExportFormat
+import com.example.vocabapp.data.DerivedStats
 import com.example.vocabapp.data.DueWord
-import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.LevelSystem
-import com.example.vocabapp.data.LearningStats
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.StatsCalculator
@@ -429,33 +428,26 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             }
         }
     }
-    val dueWords by produceState(emptyList<DueWord>(), allLearnDecks, viewModel.progress.value) {
-        value = withContext(Dispatchers.Default) {
-            EbbinghausScheduler.dueWords(allLearnDecks, viewModel.progress.value)
-        }
-    }
-    val upcomingDue by produceState(emptyList<DueWord>(), allLearnDecks, viewModel.progress.value) {
-        value = withContext(Dispatchers.Default) {
-            EbbinghausScheduler.upcomingWords(allLearnDecks, viewModel.progress.value)
-        }
-    }
-    val testedCount = remember(viewModel.progress.value) {
-        viewModel.progress.value.values.count { it.effectiveLevel() != null }
-    }
-    val learningStats by produceState(
-        LearningStats(),
+    // 一次全量遍历同时产出今日待巩固、未来到期预览与全局/分词库统计，
+    // 取代原先 4 个各自遍历全部词库的独立计算，避免答题时重复扫描导致掉帧。
+    val derived by produceState(
+        DerivedStats(),
         allLearnDecks,
         viewModel.progress.value,
         viewModel.studyLog.value
     ) {
         value = withContext(Dispatchers.Default) {
-            StatsCalculator.compute(
+            StatsCalculator.computeDerived(
                 decks = allLearnDecks,
                 progress = viewModel.progress.value,
                 studyLog = viewModel.studyLog.value
             )
         }
     }
+    val dueWords = derived.dueWords
+    val upcomingDue = derived.upcomingDue
+    val testedCount = derived.testedCount
+    val learningStats = derived.learningStats
     val levelInfo = remember(viewModel.studyLog.value) {
         LevelSystem.fromStudyLog(viewModel.studyLog.value)
     }

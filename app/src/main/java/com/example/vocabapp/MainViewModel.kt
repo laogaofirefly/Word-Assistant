@@ -275,14 +275,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveProgress(key: String, record: ProgressRecord) = viewModelScope.launch {
         val next = progress.value.toMutableMap().apply { put(key, record) }
         val previousLevel = LevelSystem.fromStudyLog(studyLog.value).level
-        // 先串行写入打卡日志，再一次性更新 progress 与 studyLog，避免同一帧内触发两次统计重算
-        val updatedLog = studyLogRepository.record(
-            key,
-            record.lastTestedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
-        )
+        val timestamp = record.lastTestedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+        // 打卡日志与进度并行落盘，减少答题后的串行 IO 等待；再在同一帧更新内存状态，避免重复触发统计
+        val logJob = async { studyLogRepository.record(key, timestamp) }
+        val saveJob = async { progressRepository.save(next) }
+        val updatedLog = logJob.await()
         progress.value = next
         studyLog.value = updatedLog
-        progressRepository.save(next)
+        saveJob.await()
         val newLevel = LevelSystem.fromStudyLog(updatedLog).level
         if (newLevel > previousLevel) {
             message.value = "升级啦！Lv.$newLevel · ${LevelSystem.titleFor(newLevel)}"
