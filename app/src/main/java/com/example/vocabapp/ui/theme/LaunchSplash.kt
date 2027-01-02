@@ -122,9 +122,9 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
                     .background(
                         Brush.linearGradient(
                             if (darkTheme) {
-                                listOf(Color(0xFF232A66), Color(0xFF44358A))
+                                listOf(Color(0xFF0F2A33), Color(0xFF1E5553))
                             } else {
-                                listOf(Color(0xFF1E2458), Color(0xFF42338A))
+                                listOf(Color(0xFF10303A), Color(0xFF1F5B56))
                             }
                         )
                     )
@@ -171,52 +171,52 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
     }
 }
 
-/** 流萤徽标：暖黄尾光 + 半透双翅 + 触角，纯 Canvas 绘制 */
+/** 流萤徽标：银白双翅 + 青绿萤火尾光 + 触角，纯 Canvas 绘制 */
 @Composable
 private fun FireflyMark(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val tail = Offset(w * 0.5f, h * 0.70f)
-        // 尾部光晕
+        val tail = Offset(w * 0.5f, h * 0.64f)
+        // 青绿色尾光
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFFFE38A).copy(alpha = 0.85f),
-                    Color(0xFFFFC94A).copy(alpha = 0.28f),
+                    Color(0xFF8CFFE0).copy(alpha = 0.90f),
+                    Color(0xFF38E2C0).copy(alpha = 0.32f),
                     Color.Transparent
                 ),
                 center = tail,
-                radius = w * 0.46f
+                radius = w * 0.36f
             ),
-            radius = w * 0.46f,
+            radius = w * 0.36f,
             center = tail
         )
-        // 双翅
+        // 双翅：银白半透
         rotate(degrees = -26f, pivot = Offset(w * 0.40f, h * 0.42f)) {
             drawOval(
-                color = Color.White.copy(alpha = 0.86f),
+                color = Color(0xFFF2FAFF).copy(alpha = 0.92f),
                 topLeft = Offset(w * 0.10f, h * 0.26f),
                 size = Size(w * 0.34f, h * 0.23f)
             )
         }
         rotate(degrees = 26f, pivot = Offset(w * 0.60f, h * 0.42f)) {
             drawOval(
-                color = Color.White.copy(alpha = 0.86f),
+                color = Color(0xFFF2FAFF).copy(alpha = 0.92f),
                 topLeft = Offset(w * 0.56f, h * 0.26f),
                 size = Size(w * 0.34f, h * 0.23f)
             )
         }
         // 触角
         drawLine(
-            Color(0xFFFFE9A6),
+            Color(0xFFD9FFF4),
             start = Offset(w * 0.475f, h * 0.31f),
             end = Offset(w * 0.36f, h * 0.17f),
             strokeWidth = w * 0.022f,
             cap = StrokeCap.Round
         )
         drawLine(
-            Color(0xFFFFE9A6),
+            Color(0xFFD9FFF4),
             start = Offset(w * 0.525f, h * 0.31f),
             end = Offset(w * 0.64f, h * 0.17f),
             strokeWidth = w * 0.022f,
@@ -224,19 +224,19 @@ private fun FireflyMark(modifier: Modifier = Modifier) {
         )
         // 身体
         drawOval(
-            color = Color(0xFFFFE9A6),
+            color = Color(0xFFDFFFF6),
             topLeft = Offset(w * 0.42f, h * 0.35f),
             size = Size(w * 0.16f, h * 0.42f)
         )
         // 尾灯
         drawCircle(
-            color = Color(0xFFFFF7D6),
+            color = Color(0xFFF4FFFC),
             radius = w * 0.075f,
             center = Offset(w * 0.5f, h * 0.66f)
         )
-        // 头部
+        // 头部：深色发色
         drawCircle(
-            color = Color(0xFF1B2144),
+            color = Color(0xFF17253A),
             radius = w * 0.07f,
             center = Offset(w * 0.5f, h * 0.34f)
         )

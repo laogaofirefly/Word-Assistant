@@ -180,15 +180,6 @@ fun DeckCreateScreen(
         if (uri != null) runOcr(uri, useCloud = ocrCloudMode)
     }
 
-    // 已连接外接键盘时，首次进入创建页自动打开键盘快速录入（返回后不再强制弹回）
-    var autoFastTypeChecked by remember { mutableStateOf(false) }
-    LaunchedEffect(route) {
-        if (route == CreateRoute.Choose && !autoFastTypeChecked) {
-            autoFastTypeChecked = true
-            if (hasExternalKeyboard(context)) route = CreateRoute.FastType
-        }
-    }
-
     fun requestSave(list: List<Word>) {
         val cleaned = dedupeWords(list)
         if (cleaned.isEmpty()) return
