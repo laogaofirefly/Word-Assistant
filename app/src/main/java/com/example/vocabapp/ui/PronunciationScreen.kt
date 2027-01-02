@@ -137,6 +137,7 @@ fun PronunciationScreen(
     var evaluating by remember { mutableStateOf(false) }
     var assessment by remember { mutableStateOf<PronunciationAssessment?>(null) }
     var recognitionResult by remember { mutableStateOf<String?>(null) }
+    var recognitionOk by remember { mutableStateOf<Boolean?>(null) }
     var recognitionTarget by remember { mutableStateOf("") }
     val pulseScale by animateFloatAsState(
         targetValue = if (recording) 1.07f else 1f,
@@ -155,6 +156,7 @@ fun PronunciationScreen(
         recording = false
         assessment = null
         recognitionResult = null
+        recognitionOk = null
     }
 
     val micPermission = rememberLauncherForActivityResult(
@@ -174,16 +176,19 @@ fun PronunciationScreen(
                 ?.firstOrNull()
             if (spoken != null) {
                 val similar = PronunciationCoach.similarity(spoken, target)
-                recognitionResult = if (similar >= 0.72) {
-                    "识别为「$spoken」· 与 $target 一致，发音清晰"
+                recognitionOk = similar >= 0.72
+                recognitionResult = if (recognitionOk == true) {
+                    "识别为「$spoken」· 读对了！"
                 } else {
-                    "识别为「$spoken」· 与 $target 不符，建议听慢速后逐音节跟读"
+                    "识别为「$spoken」· 读错了，不是「$target」，请听慢速后逐音节跟读"
                 }
             } else {
-                recognitionResult = "未获取到识别文本，可继续用跟读评分练习"
+                recognitionOk = null
+                recognitionResult = "未获取到识别文本，请重试核对"
             }
         } else {
-            recognitionResult = "未获得识别结果，可使用跟读评分练习"
+            recognitionOk = null
+            recognitionResult = "未获得识别结果，可稍后重试核对"
         }
     }
 
@@ -202,6 +207,7 @@ fun PronunciationScreen(
         recording = true
         assessment = null
         recognitionResult = null
+        recognitionOk = null
         scope.launch {
             val pcm = withContext(Dispatchers.IO) { recorder.recordUntilSilence() }
             recorder.stop()
@@ -402,7 +408,7 @@ fun PronunciationScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "点击麦克风后读出单词，检测到真实发音才会评分",
+                        "读出单词后比对音色与节奏；读错不给分，可点语音识别核对是否读对",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth()
@@ -452,36 +458,51 @@ fun PronunciationScreen(
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
+                    val result = assessment
+                    val passed = result != null &&
+                        (recognitionOk == true ||
+                            (result.matchScore >= 55 && recognitionOk != false))
                     AnimatedVisibility(
-                        visible = assessment != null,
+                        visible = result != null,
                         enter = fadeIn(tween(240, easing = EaseOutExpo)),
                         exit = fadeOut(tween(140, easing = EaseInCubic))
                     ) {
-                        val result = assessment
                         if (result != null) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Row(verticalAlignment = Alignment.Bottom) {
+                                if (passed) {
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        Text(
+                                            "${result.score}",
+                                            style = MaterialTheme.typography.displaySmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            "/ 100 · ${result.grade}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                    ScoreBar("音色匹配", result.matchScore)
+                                    ScoreBar("语速", result.paceScore)
+                                    ScoreBar("清晰度", result.clarityScore)
+                                    Spacer(Modifier.height(12.dp))
+                                } else {
                                     Text(
-                                        "${result.score}",
-                                        style = MaterialTheme.typography.displaySmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        if (recognitionOk == false) "读错了 · 不是「${word.word}」"
+                                        else "读音不符 · 未通过",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error,
+                                        textAlign = TextAlign.Center
                                     )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        "/ 100 · ${result.grade}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Spacer(Modifier.height(10.dp))
                                 }
-                                Spacer(Modifier.height(12.dp))
-                                ScoreBar("节奏匹配", result.matchScore)
-                                ScoreBar("语速", result.paceScore)
-                                ScoreBar("清晰度", result.clarityScore)
-                                Spacer(Modifier.height(12.dp))
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -508,13 +529,17 @@ fun PronunciationScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("语音识别核对")
+                        Text(if (assessment == null) "核对是否读对" else "语音识别 · 核对是否读对")
                     }
                     recognitionResult?.let { resultText ->
                         Text(
                             resultText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = when (recognitionOk) {
+                                true -> MaterialTheme.colorScheme.primary
+                                false -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             textAlign = TextAlign.Center
                         )
                     }

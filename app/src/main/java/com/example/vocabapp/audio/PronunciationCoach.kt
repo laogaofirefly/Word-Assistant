@@ -14,12 +14,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.nio.ByteOrder
+import java.util.Arrays
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** 一次跟读评测的分项与纠错建议 */
@@ -195,14 +201,18 @@ object PronunciationCoach {
 
         val userPcm = FloatArray(pcm.size) { pcm[it] / 32768f }
         val userDurationMs = userPcm.size * 1000L / sampleRate
-        val userFrames = frames(resample(userPcm, sampleRate, SAMPLE_RATE))
+        val user16k = resample(userPcm, sampleRate, SAMPLE_RATE)
+        val userFrames = frames(user16k)
         if (userFrames.isEmpty()) return@withContext null
         val voicedRatio = userFrames.count { it.rms > KEEP_VOICE_RMS }.toFloat() / userFrames.size
         if (voicedRatio < 0.12f) return@withContext null
+        val userMfcc = normalizeMfcc(mfcc(user16k))
 
         val refBytes = runCatching { BuiltInDictionary.audioBytes(context, word) }.getOrNull()
         val decoded = refBytes?.let { decodeAudio(it) }
-        val refFrames = decoded?.let { frames(resample(it.pcm, it.sampleRate, SAMPLE_RATE)) }
+        val ref16k = decoded?.let { resample(it.pcm, it.sampleRate, SAMPLE_RATE) }
+        val refFrames = ref16k?.let { frames(it) }
+        val refMfcc = ref16k?.let { normalizeMfcc(mfcc(it)) }
 
         val userRms = FloatArray(userFrames.size) { userFrames[it].rms }
         val userSyllables = syllablePeaks(userRms)
@@ -214,14 +224,22 @@ object PronunciationCoach {
         val refDurationMs: Long
         val refSyllables: Int
 
-        if (refFrames != null && decoded != null) {
+        if (refFrames != null && decoded != null && refMfcc != null && refMfcc.isNotEmpty() && userMfcc.isNotEmpty()) {
             refDurationMs = decoded.pcm.size * 1000L / decoded.sampleRate
             refSyllables = syllablePeaks(FloatArray(refFrames.size) { refFrames[it].rms })
             val ratio = userDurationMs.toDouble() / refDurationMs.coerceAtLeast(1L)
-            paceScore = (100 - abs(ln(ratio.coerceIn(0.2, 5.0))) * 110).roundToInt().coerceIn(20, 100)
-            val dtw = dtwDistance(normalize(userFrames), normalize(refFrames))
-            matchScore = (100 - dtw * 200).roundToInt().coerceIn(25, 100)
+            paceScore = (100 - abs(ln(ratio.coerceIn(0.2, 5.0))) * 110).roundToInt().coerceIn(0, 100)
+            // 包络节奏 + MFCC 音色/共振峰双路 DTW：乱读或说别的词会显著拉大音色距离
+            val envelopeDist = dtwDistance(normalize(userFrames), normalize(refFrames))
+            val mfccDist = dtwDistance(userMfcc, refMfcc)
+            val combined = mfccDist * 0.72 + envelopeDist * 0.28
+            matchScore = (120 - combined * 85).roundToInt().coerceIn(0, 100)
 
+            when {
+                matchScore < 55 -> tips += "读音与目标词差异明显，可能读错或不是这个单词，请点「核对是否读对」确认"
+                matchScore < 68 -> tips += "音色与节奏偏差较大，建议点「慢速」听一遍再逐音节跟读"
+                else -> tips += "音色与节奏较接近标准发音，可点「核对是否读对」做最终确认"
+            }
             when {
                 ratio > 1.28 -> tips += "语速偏慢（比标准音长约 ${((ratio - 1) * 100).roundToInt()}%），试着更连贯地读出"
                 ratio < 0.76 -> tips += "语速偏快（比标准音短约 ${((1 - ratio) * 100).roundToInt()}%），注意读清每个音节与词尾"
@@ -229,9 +247,6 @@ object PronunciationCoach {
             }
             if (abs(userSyllables - refSyllables) >= 2) {
                 tips += "音节分段与标准音不符（约 $userSyllables 段 / 标准 $refSyllables 段），检查是否漏读"
-            }
-            if (matchScore < 68) {
-                tips += "节奏与重音分布偏差较大，建议点「慢速」听一遍再跟读"
             }
             val tailRatio = tailEnergyRatio(userRms)
             if (tailRatio < 0.32f && userDurationMs > 500L) {
@@ -241,21 +256,19 @@ object PronunciationCoach {
             refDurationMs = 0L
             refSyllables = 0
             paceScore = 70
-            matchScore = 65
-            tips += "该词暂无内置标准发音，仅评估录音清晰度，可点「识别核对」检查是否读对单词"
+            matchScore = 0
+            tips += "该词暂无内置标准发音，无法做音色比对，请点「核对是否读对」检查读音"
         }
 
         val clarityLow = clarity < 68
         if (clarityLow) tips += "声音偏小或环境杂音较多，靠近麦克风在安静处再试一次"
-        val score = (matchScore * 0.50 + paceScore * 0.25 + clarity * 0.25).roundToInt().coerceIn(0, 100)
+        val score = (matchScore * 0.65 + paceScore * 0.15 + clarity * 0.20).roundToInt().coerceIn(0, 100)
         val grade = when {
+            matchScore < 55 -> "读音不符"
             score >= 85 -> "发音优秀"
             score >= 72 -> "发音良好"
             score >= 58 -> "继续加油"
             else -> "需要纠正"
-        }
-        if (tips.isEmpty() || (score >= 85 && tips.size == 1 && tips[0] == "语速与标准发音接近")) {
-            tips += "节奏、语速与清晰度都很接近标准发音！"
         }
         PronunciationAssessment(
             score = score,
@@ -495,10 +508,148 @@ object PronunciationCoach {
         return if (headAvg <= 0.0001f) 1f else tailAvg / headAvg
     }
 
+    private const val FFT_SIZE = 512
+    private const val MFCC_WIN = 320
+    private const val MFCC_HOP = 160
+    private const val MEL_FILTERS = 22
+    private const val MFCC_DIM = 12
+
+    private val melFilterBank: Array<DoubleArray> by lazy {
+        val low = hzToMel(80.0)
+        val high = hzToMel(7600.0)
+        val points = DoubleArray(MEL_FILTERS + 2) { i ->
+            melToHz(low + (high - low) * i / (MEL_FILTERS + 1))
+        }
+        val bins = DoubleArray(points.size) { i -> points[i] * FFT_SIZE / SAMPLE_RATE }
+        Array(MEL_FILTERS) { m ->
+            DoubleArray(FFT_SIZE / 2 + 1) { k ->
+                val left = bins[m]
+                val center = bins[m + 1]
+                val right = bins[m + 2]
+                when {
+                    k < left || k > right -> 0.0
+                    k <= center -> if (center > left) (k - left) / (center - left) else 0.0
+                    else -> if (right > center) (right - k) / (right - center) else 0.0
+                }
+            }
+        }
+    }
+
+    private fun hzToMel(hz: Double): Double = 2595.0 * log10(1.0 + hz / 700.0)
+    private fun melToHz(mel: Double): Double = 700.0 * (10.0.pow(mel / 2595.0) - 1.0)
+
+    /** 12 维 MFCC：Hamming 窗 + 512 点 FFT + 22 个 Mel 三角滤波 + DCT，反映音色与共振峰 */
+    private fun mfcc(pcm: FloatArray): List<DoubleArray> {
+        if (pcm.size < MFCC_WIN) return emptyList()
+        val out = ArrayList<DoubleArray>(pcm.size / MFCC_HOP)
+        val re = DoubleArray(FFT_SIZE)
+        val im = DoubleArray(FFT_SIZE)
+        val logEnergies = DoubleArray(MEL_FILTERS)
+        var pos = 0
+        while (pos + MFCC_WIN <= pcm.size) {
+            for (i in 0 until MFCC_WIN) {
+                val win = 0.54 - 0.46 * cos(2.0 * PI * i / (MFCC_WIN - 1))
+                re[i] = pcm[pos + i].toDouble() * win
+            }
+            Arrays.fill(re, MFCC_WIN, FFT_SIZE, 0.0)
+            Arrays.fill(im, 0.0)
+            fft(re, im)
+            for (m in 0 until MEL_FILTERS) {
+                var sum = 0.0
+                val filter = melFilterBank[m]
+                for (k in 1 until filter.size) {
+                    if (filter[k] != 0.0) sum += filter[k] * (re[k] * re[k] + im[k] * im[k])
+                }
+                logEnergies[m] = ln(maxOf(1e-10, sum))
+            }
+            val cep = dct(logEnergies, MFCC_DIM + 1)
+            // c0 是总能量（已由包络特征覆盖），取 c1..c12
+            out.add(DoubleArray(MFCC_DIM) { cep[it + 1] })
+            pos += MFCC_HOP
+        }
+        return out
+    }
+
+    /** 倒谱均值方差归一化：消除说话人音量、麦克风增益差异，只保留音色形状 */
+    private fun normalizeMfcc(seq: List<DoubleArray>): List<DoubleArray> {
+        if (seq.isEmpty()) return emptyList()
+        val mean = DoubleArray(MFCC_DIM)
+        val variance = DoubleArray(MFCC_DIM)
+        for (f in seq) for (k in 0 until MFCC_DIM) mean[k] += f[k]
+        for (k in 0 until MFCC_DIM) mean[k] /= seq.size
+        for (f in seq) {
+            for (k in 0 until MFCC_DIM) {
+                val d = f[k] - mean[k]
+                variance[k] += d * d
+            }
+        }
+        for (k in 0 until MFCC_DIM) variance[k] = sqrt(variance[k] / seq.size)
+        return seq.map { f ->
+            DoubleArray(MFCC_DIM) { k -> (f[k] - mean[k]) / maxOf(0.05, variance[k]) }
+        }
+    }
+
+    private fun fft(re: DoubleArray, im: DoubleArray) {
+        val n = re.size
+        var j = 0
+        for (i in 1 until n) {
+            var bit = n shr 1
+            while (j and bit != 0) {
+                j = j xor bit
+                bit = bit shr 1
+            }
+            j = j xor bit
+            if (i < j) {
+                val tr = re[i]; re[i] = re[j]; re[j] = tr
+                val ti = im[i]; im[i] = im[j]; im[j] = ti
+            }
+        }
+        var len = 2
+        while (len <= n) {
+            val ang = -2.0 * PI / len
+            val wLenRe = cos(ang)
+            val wLenIm = sin(ang)
+            var i = 0
+            while (i < n) {
+                var wr = 1.0
+                var wi = 0.0
+                val half = len / 2
+                for (k in 0 until half) {
+                    val uRe = re[i + k]
+                    val uIm = im[i + k]
+                    val vRe = re[i + k + half] * wr - im[i + k + half] * wi
+                    val vIm = re[i + k + half] * wi + im[i + k + half] * wr
+                    re[i + k] = uRe + vRe
+                    im[i + k] = uIm + vIm
+                    re[i + k + half] = uRe - vRe
+                    im[i + k + half] = uIm - vIm
+                    val nextWr = wr * wLenRe - wi * wLenIm
+                    wi = wr * wLenIm + wi * wLenRe
+                    wr = nextWr
+                }
+                i += len
+            }
+            len *= 2
+        }
+    }
+
+    private fun dct(input: DoubleArray, dim: Int): DoubleArray {
+        val n = input.size
+        return DoubleArray(dim) { k ->
+            var sum = 0.0
+            for (i in 0 until n) {
+                sum += input[i] * cos(PI * k * (2.0 * i + 1) / (2.0 * n))
+            }
+            sum * (if (k == 0) sqrt(1.0 / n) else sqrt(2.0 / n))
+        }
+    }
+
     private fun dtwDistance(a: List<DoubleArray>, b: List<DoubleArray>): Double {
         val n = a.size
         val m = b.size
-        if (n == 0 || m == 0) return 1.0
+        if (n == 0 || m == 0) return 2.0
+        val dim = minOf(a[0].size, b[0].size)
+        val weight = 1.0 / dim.coerceAtLeast(1)
         val prev = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         val curr = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
         prev[0] = 0.0
@@ -506,15 +657,11 @@ object PronunciationCoach {
             curr[0] = Double.POSITIVE_INFINITY
             for (j in 1..m) {
                 var d = 0.0
-                for (k in 0..2) {
+                for (k in 0 until dim) {
                     val diff = a[i - 1][k] - b[j - 1][k]
-                    d += diff * diff * when (k) {
-                        0 -> 1.3
-                        1 -> 0.9
-                        else -> 0.6
-                    }
+                    d += diff * diff
                 }
-                curr[j] = d + minOf(prev[j], curr[j - 1], prev[j - 1])
+                curr[j] = d * weight + minOf(prev[j], curr[j - 1], prev[j - 1])
             }
             for (j in 0..m) prev[j] = curr[j]
         }
