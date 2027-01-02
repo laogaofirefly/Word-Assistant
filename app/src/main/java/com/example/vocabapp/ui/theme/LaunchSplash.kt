@@ -3,7 +3,7 @@ package com.example.vocabapp.ui.theme
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,15 +27,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.vocabapp.R
 import kotlinx.coroutines.delay
 
 /**
@@ -119,19 +118,15 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
                         scaleY = logoScale
                     }
                     .clip(RoundedCornerShape(28.dp))
-                    .background(
-                        Brush.linearGradient(
-                            if (darkTheme) {
-                                listOf(Color(0xFF0F2A33), Color(0xFF1E5553))
-                            } else {
-                                listOf(Color(0xFF10303A), Color(0xFF1F5B56))
-                            }
-                        )
-                    )
-                    .glassEdge(RoundedCornerShape(28.dp), emphasized = true),
-                contentAlignment = Alignment.Center
+                    .background(Color.White)
+                    .glassEdge(RoundedCornerShape(28.dp), emphasized = true)
             ) {
-                FireflyMark(modifier = Modifier.size(64.dp))
+                Image(
+                    painter = painterResource(R.drawable.splash_avatar),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             Spacer(Modifier.height(24.dp))
             Column(
@@ -168,77 +163,5 @@ fun LaunchSplash(darkTheme: Boolean, onDismiss: () -> Unit) {
                 )
             }
         }
-    }
-}
-
-/** 流萤徽标：银白双翅 + 青绿萤火尾光 + 触角，纯 Canvas 绘制 */
-@Composable
-private fun FireflyMark(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val tail = Offset(w * 0.5f, h * 0.64f)
-        // 青绿色尾光
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF8CFFE0).copy(alpha = 0.90f),
-                    Color(0xFF38E2C0).copy(alpha = 0.32f),
-                    Color.Transparent
-                ),
-                center = tail,
-                radius = w * 0.36f
-            ),
-            radius = w * 0.36f,
-            center = tail
-        )
-        // 双翅：银白半透
-        rotate(degrees = -26f, pivot = Offset(w * 0.40f, h * 0.42f)) {
-            drawOval(
-                color = Color(0xFFF2FAFF).copy(alpha = 0.92f),
-                topLeft = Offset(w * 0.10f, h * 0.26f),
-                size = Size(w * 0.34f, h * 0.23f)
-            )
-        }
-        rotate(degrees = 26f, pivot = Offset(w * 0.60f, h * 0.42f)) {
-            drawOval(
-                color = Color(0xFFF2FAFF).copy(alpha = 0.92f),
-                topLeft = Offset(w * 0.56f, h * 0.26f),
-                size = Size(w * 0.34f, h * 0.23f)
-            )
-        }
-        // 触角
-        drawLine(
-            Color(0xFFD9FFF4),
-            start = Offset(w * 0.475f, h * 0.31f),
-            end = Offset(w * 0.36f, h * 0.17f),
-            strokeWidth = w * 0.022f,
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            Color(0xFFD9FFF4),
-            start = Offset(w * 0.525f, h * 0.31f),
-            end = Offset(w * 0.64f, h * 0.17f),
-            strokeWidth = w * 0.022f,
-            cap = StrokeCap.Round
-        )
-        // 身体
-        drawOval(
-            color = Color(0xFFDFFFF6),
-            topLeft = Offset(w * 0.42f, h * 0.35f),
-            size = Size(w * 0.16f, h * 0.42f)
-        )
-        // 尾灯
-        drawCircle(
-            color = Color(0xFFF4FFFC),
-            radius = w * 0.075f,
-            center = Offset(w * 0.5f, h * 0.66f)
-        )
-        // 头部：深色发色
-        drawCircle(
-            color = Color(0xFF17253A),
-            radius = w * 0.07f,
-            center = Offset(w * 0.5f, h * 0.34f)
-        )
     }
 }
