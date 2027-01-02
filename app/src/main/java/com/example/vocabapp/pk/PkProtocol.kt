@@ -133,6 +133,21 @@ object PkProtocol {
         .put("guestTotal", r.guestTotal)
         .toString()
 
+    /** 双方同步切题 / 进入结算：at 为约定的执行时间戳（毫秒），两端对齐后同时切换 */
+    fun advance(index: Int, summary: Boolean, at: Long): String = JSONObject()
+        .put("type", "advance")
+        .put("index", index)
+        .put("summary", summary)
+        .put("at", at)
+        .toString()
+
+    fun parseAdvance(obj: JSONObject): Triple<Int, Boolean, Long>? {
+        if (obj.optString("type") != "advance") return null
+        val index = obj.optInt("index", -1)
+        if (index < 0) return null
+        return Triple(index, obj.optBoolean("summary", false), obj.optLong("at", 0L))
+    }
+
     fun room(hostName: String, port: Int, deckName: String, rounds: Int, playing: Boolean = false): String =
         JSONObject()
             .put("type", "room")

@@ -730,6 +730,7 @@ private fun PkPlaying(
             )
             Text(
                 when {
+                    result != null && state.syncing -> "双方同步切题中"
                     result != null -> "本题结果"
                     state.myChoice != null -> "等待对方作答"
                     else -> "请选择正确释义"
@@ -885,10 +886,17 @@ private fun PkPlaying(
 
                 val isLast = state.index >= state.questions.lastIndex
                 Button(
-                    onClick = { if (isLast) manager.showSummary() else manager.nextQuestion() },
+                    onClick = { manager.requestAdvance(isLast) },
+                    enabled = !state.syncing,
                     modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) {
-                    Text(if (isLast) "查看对局结果" else "下一题")
+                    Text(
+                        when {
+                            state.syncing -> "双方同步切题中…"
+                            isLast -> "查看对局结果（双方同步）"
+                            else -> "下一题（双方同步）"
+                        }
+                    )
                 }
             }
 

@@ -71,7 +71,9 @@ sealed interface PkUiState {
         val result: PkRoundResult? = null,
         val myTotal: Int = 0,
         val oppTotal: Int = 0,
-        val summaryShown: Boolean = false
+        val summaryShown: Boolean = false,
+        /** 已有一方点击下一题/结算，双方等待同一时间戳同时切换 */
+        val syncing: Boolean = false
     ) : PkUiState
 
     /** 出错 / 对方断开 */
@@ -88,6 +90,11 @@ class PkManager(
     private val appContext: Context,
     private val scope: CoroutineScope
 ) {
+    companion object {
+        /** 切题同步提前量：给通知送达留足时间，两端按同一时间戳同时切换 */
+        private const val SYNC_LEAD_MS = 180L
+    }
+
     private val prefs = appContext.getSharedPreferences("pk_prefs", Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val writeLock = Any()
@@ -107,6 +114,7 @@ class PkManager(
     private var scanJob: Job? = null
     private var guestJob: Job? = null
     private var heartbeatJob: Job? = null
+    private var advanceRunnable: Runnable? = null
     /** 最近一次收到对端消息的时间，用于区分空闲波动与真正断线 */
     private val lastPeerSeen = AtomicLong(0L)
 
@@ -237,6 +245,8 @@ class PkManager(
                             }
                             resolveRoundIfReady(ans.first, token)
                         }
+
+                        "advance" -> handleIncomingAdvance(obj, token)
 
                         "bye" -> break
                     }
@@ -609,6 +619,8 @@ class PkManager(
                             }
                         }
 
+                        "advance" -> handleIncomingAdvance(msg, token)
+
                         "bye" -> break
                     }
                 }
@@ -682,24 +694,91 @@ class PkManager(
         }
     }
 
-    fun nextQuestion() {
+    /**
+     * 任一方点击「下一题 / 查看对局结果」时调用：
+     * 约定一个稍后的执行时间戳并通知对方，两端到点同时切题，避免各自点击造成进度错位。
+     */
+    fun requestAdvance(summary: Boolean) {
         val cur = state as? PkUiState.Playing ?: return
-        if (cur.result == null) return
-        if (cur.index >= cur.questions.lastIndex) return
-        state = cur.copy(
-            index = cur.index + 1,
-            myChoice = null,
-            myMs = null,
-            result = null,
-            summaryShown = false
-        )
+        if (cur.result == null || cur.syncing) return
+        val isLast = cur.index >= cur.questions.lastIndex
+        if (summary != isLast) return
+        val targetIndex = if (summary) cur.index else cur.index + 1
+        val at = System.currentTimeMillis() + SYNC_LEAD_MS
+        val token = sessionToken
+        val payload = PkProtocol.advance(targetIndex, summary, at)
+        if (writeLineInternal(payload)) {
+            beginAdvance(cur, targetIndex, summary, at, token)
+        } else {
+            scope.launch(Dispatchers.IO) {
+                if (writeLineWithRetry(payload, token)) {
+                    post {
+                        if (token == sessionToken) {
+                            val c = state as? PkUiState.Playing ?: return@post
+                            if (!c.syncing && c.result != null) {
+                                beginAdvance(c, targetIndex, summary, at, token)
+                            }
+                        }
+                    }
+                } else {
+                    post {
+                        if (token == sessionToken) state = PkUiState.Error("发送失败，对方可能已离开房间")
+                    }
+                }
+            }
+        }
     }
 
-    fun showSummary() {
-        val cur = state as? PkUiState.Playing ?: return
-        if (cur.result != null && cur.index >= cur.questions.lastIndex) {
-            state = cur.copy(summaryShown = true)
+    /** 收到对方发来的切题通知，校验进度一致后对齐同一时间戳 */
+    private fun handleIncomingAdvance(obj: JSONObject, token: Int) {
+        val adv = PkProtocol.parseAdvance(obj) ?: return
+        post {
+            if (token != sessionToken) return@post
+            val cur = state as? PkUiState.Playing ?: return@post
+            if (cur.result == null || cur.syncing) return@post
+            val isLast = cur.index >= cur.questions.lastIndex
+            if (adv.second != isLast) return@post
+            val expected = if (adv.second) cur.index else cur.index + 1
+            if (adv.first != expected) return@post
+            beginAdvance(cur, adv.first, adv.second, adv.third, token)
         }
+    }
+
+    private fun beginAdvance(
+        cur: PkUiState.Playing,
+        index: Int,
+        summary: Boolean,
+        at: Long,
+        token: Int
+    ) {
+        if (advanceRunnable != null) return
+        state = cur.copy(syncing = true)
+        scheduleAdvance(index, summary, at, token)
+    }
+
+    private fun scheduleAdvance(index: Int, summary: Boolean, at: Long, token: Int) {
+        advanceRunnable?.let { mainHandler.removeCallbacks(it) }
+        val delay = (at - System.currentTimeMillis()).coerceAtLeast(0L)
+        val runnable = Runnable {
+            advanceRunnable = null
+            if (token != sessionToken) return@Runnable
+            val cur = state as? PkUiState.Playing ?: return@Runnable
+            if (!cur.syncing) return@Runnable
+            state = if (summary) {
+                cur.copy(summaryShown = true, syncing = false)
+            } else {
+                cur.copy(
+                    index = index,
+                    myChoice = null,
+                    myMs = null,
+                    result = null,
+                    summaryShown = false,
+                    syncing = false
+                )
+            }
+        }
+        advanceRunnable = runnable
+        mainHandler.postDelayed(runnable, delay)
     }
 
     /** 结束当前会话并回到大厅 */
@@ -723,6 +802,8 @@ class PkManager(
     private fun beginSession(): Int {
         val token = tokenGenerator.incrementAndGet()
         sessionToken = token
+        advanceRunnable?.let { mainHandler.removeCallbacks(it) }
+        advanceRunnable = null
         cancelJobs()
         closeSockets()
         return token

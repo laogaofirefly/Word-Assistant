@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -213,8 +214,7 @@ fun CheckScreen(
                     groups = groups,
                     nickname = manager.myName,
                     onNameChange = manager::updateName,
-                    onStart = { words, label -> manager.startHosting(words, label, manager.myName) },
-                    onBack = { view = CheckView.RoleSelect }
+                    onStart = { words, label -> manager.startHosting(words, label, manager.myName) }
                 )
 
                 view == CheckView.CheckerJoin -> CheckerJoinView(
@@ -371,8 +371,7 @@ private fun ReciterSetupView(
     groups: List<WordGroup>,
     nickname: String,
     onNameChange: (String) -> Unit,
-    onStart: (List<CheckWord>, String) -> Unit,
-    onBack: () -> Unit
+    onStart: (List<CheckWord>, String) -> Unit
 ) {
     var source by remember { mutableStateOf(WordSource.Deck) }
     var deckId by remember { mutableStateOf(decks.firstOrNull()?.id) }
@@ -382,6 +381,9 @@ private fun ReciterSetupView(
     var pickGroupId by remember { mutableStateOf(groups.firstOrNull()?.id) }
     var searchByGroup by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var showRangeDialog by remember { mutableStateOf(false) }
+    var rangeStart by remember { mutableStateOf("1") }
+    var rangeEnd by remember { mutableStateOf("") }
 
     val selectedDeck = decks.firstOrNull { it.id == deckId } ?: decks.firstOrNull()
     val selectedGroup = groups.firstOrNull { it.id == groupId } ?: groups.firstOrNull()
@@ -396,6 +398,9 @@ private fun ReciterSetupView(
         if (query.isBlank()) pickPool
         else pickPool.filter { it.word.contains(query, true) || it.meaning.contains(query, true) }
     }
+    val selectedInPool = remember(pickPool, selected) {
+        pickPool.count { it.word.lowercase() in selected }
+    }
 
     val chosen: Pair<List<CheckWord>, String> = when (source) {
         WordSource.Deck -> (selectedDeck?.words ?: emptyList()).map(CheckWord::fromWord) to
@@ -404,17 +409,18 @@ private fun ReciterSetupView(
             "小组 · ${selectedGroup?.name ?: "未选择"}"
         WordSource.Selected -> {
             pickPool.filter { it.word.lowercase() in selected }.map(CheckWord::fromWord) to
-            "自选 ${selected.size} 词 · ${if (searchByGroup) pickGroup?.name else pickDeck?.name ?: ""}"
+            "自选 ${selectedInPool} 词 · ${if (searchByGroup) pickGroup?.name else pickDeck?.name ?: ""}"
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         Card(
             modifier = Modifier.fillMaxWidth().glassEdge(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -530,52 +536,173 @@ private fun ReciterSetupView(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { selected = filtered.take(100).map { it.word.lowercase() }.toSet() }) {
-                        Text("勾选前 100 个")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = { selected = filtered.map { it.word.lowercase() }.toSet() },
+                        enabled = filtered.isNotEmpty()
+                    ) {
+                        Text("全选当前")
                     }
-                    TextButton(onClick = { selected = emptySet() }) { Text("清空勾选") }
+                    TextButton(
+                        onClick = {
+                            rangeStart = "1"
+                            rangeEnd = ""
+                            showRangeDialog = true
+                        },
+                        enabled = filtered.isNotEmpty()
+                    ) {
+                        Text("按序号勾选")
+                    }
+                    TextButton(
+                        onClick = { selected = emptySet() },
+                        enabled = selected.isNotEmpty()
+                    ) {
+                        Text("清空勾选")
+                    }
                 }
                 Text(
-                    "已选 ${selected.size} 词 · 显示 ${filtered.size.coerceAtMost(100)} / ${filtered.size}",
+                    "已选 ${selectedInPool} 词 · 候选共 ${filtered.size} 词（词表可完整滚动，不受 100 个限制）",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                filtered.take(100).forEach { word ->
-                    val key = word.word.lowercase()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selected = if (key in selected) selected - key else selected + key
-                            }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Card(
+                    modifier = Modifier.fillMaxWidth().glassEdge(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp)
                     ) {
-                        Checkbox(checked = key in selected, onCheckedChange = null)
-                        Spacer(Modifier.width(6.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(word.word, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                word.fullMeaning ?: word.meaning,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
+                        itemsIndexed(filtered, key = { idx, _ -> idx }) { idx, word ->
+                            val key = word.word.lowercase()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selected = if (key in selected) selected - key else selected + key
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = key in selected, onCheckedChange = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "${idx + 1}.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(34.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(word.word, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        word.fullMeaning ?: word.meaning,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        Button(
-            onClick = { onStart(chosen.first, chosen.second) },
-            enabled = chosen.first.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) {
-            Text("创建检查房间 · ${chosen.first.size} 词")
         }
-        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("返回角色选择") }
+
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).glassEdge(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        chosen.second,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "共 ${chosen.first.size} 词",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Button(
+                    onClick = { onStart(chosen.first, chosen.second) },
+                    enabled = chosen.first.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Text(
+                        if (chosen.first.isEmpty()) "请先选择要检查的单词"
+                        else "创建检查房间 · ${chosen.first.size} 词"
+                    )
+                }
+            }
+        }
+    }
+
+    if (showRangeDialog) {
+        val startIndex = rangeStart.toIntOrNull()
+        val endIndex = rangeEnd.toIntOrNull()
+        val validRange = startIndex != null && endIndex != null &&
+            startIndex in 1..filtered.size && endIndex in startIndex..filtered.size
+        AlertDialog(
+            onDismissRequest = { showRangeDialog = false },
+            title = { Text("按序号勾选单词") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "当前候选共 ${filtered.size} 词，序号从 1 开始；会在已有勾选基础上追加。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = rangeStart,
+                        onValueChange = { rangeStart = it.filter(Char::isDigit).take(6) },
+                        label = { Text("起始序号") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = rangeEnd,
+                        onValueChange = { rangeEnd = it.filter(Char::isDigit).take(6) },
+                        label = { Text("结束序号") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!validRange && rangeEnd.isNotBlank()) {
+                        Text(
+                            "请输入 1 ~ ${filtered.size} 之间且起始不大于结束的序号",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = validRange,
+                    onClick = {
+                        if (validRange) {
+                            val picked = filtered.subList(startIndex!! - 1, endIndex!!)
+                                .map { it.word.lowercase() }
+                            selected = selected + picked
+                            showRangeDialog = false
+                        }
+                    }
+                ) { Text("勾选") }
+            },
+            dismissButton = { TextButton(onClick = { showRangeDialog = false }) { Text("取消") } }
+        )
     }
 }
 
