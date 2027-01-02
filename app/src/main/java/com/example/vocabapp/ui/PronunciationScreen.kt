@@ -307,7 +307,7 @@ fun PronunciationScreen(
                         if (decks.isEmpty() && groups.isEmpty()) {
                             "暂无可用词库或小组，请先导入词库或添加小组单词。"
                         } else {
-                            "当前还没有要跟读的单词，点上方「自选 / 更换」勾选想练的词吧。"
+                            "还没有要跟读的单词，点「自选 / 更换」添加"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -416,19 +416,6 @@ fun PronunciationScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "读出单词后比对音色与节奏；读错不给分，可点语音识别核对是否读对",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "总分 = 音色与节奏 60% + 语速 15% + 清晰度 25%，固定 55 分通过线；读错不给分",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     Spacer(Modifier.height(16.dp))
                     Box(
                         modifier = Modifier

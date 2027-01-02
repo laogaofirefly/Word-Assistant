@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.ocr.ImageWordRecognizer
+import com.example.vocabapp.ui.theme.CompactButtonPadding
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.LocalAdaptiveWindow
 import com.example.vocabapp.ui.theme.appear
@@ -390,7 +392,7 @@ private fun CreateMethodChooseScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Text(
-                        "已录入 $pendingWordCount 个单词，可继续选择方式补充或进入后完成保存。",
+                        "已录入 $pendingWordCount 词",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(12.dp)
@@ -410,25 +412,25 @@ private fun CreateMethodChooseScreen(
                 if (rowLayout) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         CreateModeCard(2, Icons.Default.Image, "图片识别单词",
-                            "选择词表照片或截图，离线自动识别英文单词与中文释义，核对修改后一键生成词库。",
+                            "拍照或选图，离线识别单词与释义",
                             modifier = cardModifier(2), onClick = onPickImage)
                         CreateModeCard(3, Icons.Default.Edit, "常规输入",
-                            "打开即呼出键盘，逐词输入单词与释义，可为每个单词添加自定义音频与配图。",
+                            "逐词输入单词与释义，可添加音频与配图",
                             modifier = cardModifier(3), onClick = onRegular)
                         CreateModeCard(4, Icons.Default.Keyboard, "键盘快速输入",
-                            "进入即弹出编辑页与键盘：输入单词回车 → 输入释义回车 → 自动进入下一个单词。",
+                            "回车输入单词与释义，连续快速录入",
                             modifier = cardModifier(4), onClick = onFastType)
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         CreateModeCard(2, Icons.Default.Image, "图片识别单词",
-                            "选择词表照片或截图，离线自动识别英文单词与中文释义，核对修改后一键生成词库。",
+                            "拍照或选图，离线识别单词与释义",
                             modifier = cardModifier(2), onClick = onPickImage)
                         CreateModeCard(3, Icons.Default.Edit, "常规输入",
-                            "打开即呼出键盘，逐词输入单词与释义，可为每个单词添加自定义音频与配图。",
+                            "逐词输入单词与释义，可添加音频与配图",
                             modifier = cardModifier(3), onClick = onRegular)
                         CreateModeCard(4, Icons.Default.Keyboard, "键盘快速输入",
-                            "进入即弹出编辑页与键盘：输入单词回车 → 输入释义回车 → 自动进入下一个单词。",
+                            "回车输入单词与释义，连续快速录入",
                             modifier = cardModifier(4), onClick = onFastType)
                     }
                 }
@@ -439,7 +441,7 @@ private fun CreateMethodChooseScreen(
                     5,
                     Icons.Default.Cloud,
                     "云端高精度识别",
-                    "手写、倾斜或旋转的照片识别更准，需联网；调用配置的云端大模型识别后同样可编辑核对。",
+                    "联网识别手写与倾斜照片",
                     modifier = Modifier.appear(5),
                     onClick = onPickImageCloud
                 )
@@ -601,7 +603,8 @@ private fun RegularCreateScreen(
                     FilledTonalButton(
                         onClick = { appendCurrent() },
                         enabled = word.isNotBlank() && meaning.isNotBlank(),
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = CompactButtonPadding,
                         shape = RoundedCornerShape(15.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
@@ -614,7 +617,8 @@ private fun RegularCreateScreen(
                             if (all.isNotEmpty()) onCreate(all)
                         },
                         enabled = words.isNotEmpty() || (word.isNotBlank() && meaning.isNotBlank()),
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = CompactButtonPadding,
                         shape = RoundedCornerShape(15.dp)
                     ) { Text("完成创建") }
                 }
@@ -777,7 +781,8 @@ private fun FastTypeCreateScreen(
                         Word(word.trim(), meaning.trim()).takeIf { it.word.isNotEmpty() && it.meaning.isNotEmpty() }
                     )) },
                     enabled = words.isNotEmpty() || (word.isNotBlank() && meaning.isNotBlank()),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 50.dp),
+                    contentPadding = CompactButtonPadding,
                     shape = RoundedCornerShape(15.dp)
                 ) { Text("完成创建（${words.size} 个单词）") }
             }
@@ -910,7 +915,8 @@ private fun OcrReviewScreen(
                     Button(
                         onClick = { onCreate(words.filter { it.word.isNotBlank() && it.meaning.isNotBlank() }) },
                         enabled = validCount > 0,
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = CompactButtonPadding,
                         shape = RoundedCornerShape(15.dp)
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null)

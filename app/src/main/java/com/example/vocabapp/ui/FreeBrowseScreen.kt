@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.WordGroup
+import com.example.vocabapp.ui.theme.CompactButtonPadding
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.SmoothProgress
 import com.example.vocabapp.ui.theme.appear
@@ -98,7 +100,8 @@ fun FreeBrowseSetupScreen(
                     Button(
                         onClick = { if (selectedDeck != null && selectedDeck.words.isNotEmpty()) onStart(selectedDeck) },
                         enabled = selectedDeck != null && selectedDeck.words.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        contentPadding = CompactButtonPadding,
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -107,13 +110,6 @@ fun FreeBrowseSetupScreen(
                             else "开始刷词 · ${selectedDeck.name} (${selectedDeck.words.size})"
                         )
                     }
-                    Text(
-                        "依次显示单词释义，点击「下一个」切换；不会改变任何学习记录",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
         }
@@ -137,7 +133,7 @@ fun FreeBrowseSetupScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "选择任意词库或单词小组后，按顺序查看单词与释义。自由刷词不会写入熟练度、打卡日志或艾宾浩斯复习排期。",
+                            "选择词库或小组浏览，不记录学习进度",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -230,7 +226,7 @@ fun FreeBrowseScreen(
         topBar = {
             AppTopBar(
                 title = "自由刷词 · ${deck.name}",
-                subtitle = if (words.isEmpty()) "" else "第 ${index + 1} / ${words.size} 词 · 不记录熟练度",
+                subtitle = if (words.isEmpty()) "" else "第 ${index + 1} / ${words.size} 词",
                 onBack = onBack,
                 actions = {
                     FilledTonalButton(onClick = { toggleShuffle() }, enabled = words.size > 1) {
@@ -368,12 +364,14 @@ fun FreeBrowseScreen(
                     OutlinedButton(
                         onClick = { index = (index - 1 + words.size) % words.size },
                         enabled = words.size > 1,
-                        modifier = Modifier.weight(1f).height(54.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+                        contentPadding = CompactButtonPadding,
                     ) { Text("上一个") }
                     Button(
                         onClick = { index = (index + 1) % words.size },
                         enabled = words.size > 1,
-                        modifier = Modifier.weight(1.3f).height(54.dp)
+                        modifier = Modifier.weight(1.3f).heightIn(min = 54.dp),
+                        contentPadding = CompactButtonPadding,
                     ) { Text("下一个") }
                 }
             }

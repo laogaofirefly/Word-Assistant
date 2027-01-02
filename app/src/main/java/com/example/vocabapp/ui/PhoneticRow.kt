@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -39,7 +40,7 @@ fun PhoneticRow(
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Serif,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.width(2.dp))
         }

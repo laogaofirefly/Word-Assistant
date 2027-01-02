@@ -56,7 +56,7 @@ fun DueListScreen(
         topBar = {
             AppTopBar(
                 title = "待巩固清单",
-                subtitle = if (due.isEmpty()) "今日无到期单词" else "按记忆保持率排序 · ${due.size} 词",
+                subtitle = if (due.isEmpty()) "今日无到期单词" else "${due.size} 词",
                 onBack = onBack
             )
         }
@@ -78,13 +78,6 @@ fun DueListScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 Text("今天没有到期的单词", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "已自测 $testedCount 个词，系统正按艾宾浩斯遗忘曲线与熟练度安排下次复习；也可前往「背单词」自测更多新词。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = onGoToStudy) { Text("去背单词") }
             }
@@ -108,12 +101,6 @@ fun DueListScreen(
                             "今日需巩固 ${due.size} 个单词",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "按记忆保持率由低到高排序（最易遗忘优先）· 每日最多 ${EbbinghausScheduler.DAILY_LIMIT} 词",
-                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }

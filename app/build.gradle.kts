@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.vocabapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 46
-        versionName = "0.38.0"
+        versionCode = 47
+        versionName = "0.39.0"
 
         // 只打包手机/平板通用的 arm 架构，去掉 x86/x86_64 模拟器库，控制 ML Kit 模型体积
         ndk {

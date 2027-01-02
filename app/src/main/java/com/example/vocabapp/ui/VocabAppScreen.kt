@@ -969,7 +969,7 @@ private fun DeckListScreen(
             if (imported.isEmpty()) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                     Text(
-                        "还没有自建或上传词库 · 点右上角「创建词库」可使用图片识别单词，或「上传词库」导入",
+                        "还没有词库，点右上角创建或上传",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)
@@ -1004,7 +1004,7 @@ private fun DeckListScreen(
         if (imported.isEmpty()) {
             item {
                 Text(
-                    "还没有自建或上传词库 · 点右上角「创建词库」可使用图片识别单词，或「上传词库」导入",
+                    "还没有词库，点右上角创建或上传",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)
@@ -1127,7 +1127,7 @@ private fun EmptyDecksState(padding: PaddingValues) {
         Text("还没有词库", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "支持 CSV / TSV / TXT / JSON / Markdown / HTML / XML / Excel(.xlsx) 导入，也可点右上角「创建词库」用图片识别单词或手动录入。",
+            "支持常见表格与文本格式导入，或点「创建词库」用图片识别录入",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -1153,8 +1153,8 @@ private fun ImportDeckDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "支持 .csv / .tsv / .txt / .json / .jsonl / .md / .html / .xml / .xlsx，" +
-                        "自动识别 UTF-8 / GBK 编码、跳过表头并按单词去重。",
+                    "支持 CSV / TXT / JSON / Excel 等格式" +
+                        "自动识别编码、跳过表头并按单词去重",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

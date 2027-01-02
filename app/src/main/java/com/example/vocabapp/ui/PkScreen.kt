@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.Deck
@@ -76,6 +78,7 @@ import com.example.vocabapp.pk.PkPlayer
 import com.example.vocabapp.pk.PkRoomInfo
 import com.example.vocabapp.pk.PkUiState
 import androidx.compose.animation.AnimatedContent
+import com.example.vocabapp.ui.theme.CompactButtonPadding
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
@@ -223,7 +226,8 @@ private fun PkHome(
             Button(
                 onClick = { manager.startHosting(hostDeck, rounds, me) },
                 enabled = hostDeck.words.size >= 2,
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                contentPadding = CompactButtonPadding,
             ) {
                 Text("创建房间并等待加入")
             }
@@ -244,7 +248,8 @@ private fun PkHome(
         ) {
             FilledTonalButton(
                 onClick = { manager.startScanning() },
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                contentPadding = CompactButtonPadding,
             ) {
                 Icon(Icons.Default.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -271,7 +276,7 @@ private fun PkHome(
         }
 
         Text(
-            "提示：两台设备需连接同一个 Wi-Fi 或手机热点。房主创建房间后，好友扫描加入即可开始；若路由器隔离了广播，请让好友手动输入房主 IP。",
+            "同一 Wi-Fi 下扫描房间或输入房主 IP",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -455,7 +460,7 @@ private fun PkHostWaiting(
             }
         }
         Text(
-            "请让好友连接同一 Wi-Fi，进入「联机 PK」→「扫描局域网房间」选择你的房间；若没有发现，可手动输入上面的 IP 地址。",
+            "让好友扫描加入或输入上方 IP",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -518,7 +523,7 @@ private fun PkScanning(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Text(
-                    "请确认：1）双方连接同一个 Wi-Fi 或热点；2）对方已创建房间并停留在等待页面；3）路由器未开启 AP 隔离。也可以直接在下方手动输入房主 IP。",
+                    "扫描房间，或手动输入房主 IP",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(14.dp)
@@ -664,7 +669,7 @@ private fun PkError(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
-        Button(onClick = onBackToLobby, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+        Button(onClick = onBackToLobby, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), contentPadding = CompactButtonPadding) {
             Text("返回大厅")
         }
         Spacer(Modifier.height(8.dp))
@@ -880,7 +885,8 @@ private fun PkPlaying(
                 Button(
                     onClick = { manager.requestAdvance(isLast) },
                     enabled = !state.syncing,
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                    contentPadding = CompactButtonPadding,
                 ) {
                     Text(
                         when {
@@ -920,7 +926,7 @@ private fun ScoreHeader(state: PkUiState.Playing) {
                     "我 · ${state.me.name}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    maxLines = 1
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     "${state.myTotal} 分",
@@ -932,7 +938,7 @@ private fun ScoreHeader(state: PkUiState.Playing) {
                     "Lv.${state.me.level} ${state.me.title}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                    maxLines = 1
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
@@ -947,7 +953,7 @@ private fun ScoreHeader(state: PkUiState.Playing) {
                     state.opponent.name,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    maxLines = 1
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     "${state.oppTotal} 分",
@@ -959,7 +965,7 @@ private fun ScoreHeader(state: PkUiState.Playing) {
                     "Lv.${state.opponent.level} ${state.opponent.title}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                    maxLines = 1
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1045,7 +1051,7 @@ private fun PkSummary(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "共 ${state.questions.size} 题 · 答对得 100 分 + 最高 100 速度奖励",
+            "共 ${state.questions.size} 题",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -1064,7 +1070,7 @@ private fun PkSummary(
                         "我 · ${state.me.name}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                        maxLines = 1
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         "$my",
@@ -1090,7 +1096,7 @@ private fun PkSummary(
                         state.opponent.name,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                        maxLines = 1
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         "$opp",
@@ -1108,7 +1114,7 @@ private fun PkSummary(
             }
         }
         Spacer(Modifier.height(22.dp))
-        Button(onClick = onBackToLobby, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+        Button(onClick = onBackToLobby, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), contentPadding = CompactButtonPadding) {
             Text("返回大厅继续对战")
         }
         Spacer(Modifier.height(8.dp))

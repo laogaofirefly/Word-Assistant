@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.LevelInfo
 import com.example.vocabapp.data.Word
@@ -330,7 +331,7 @@ private fun DailyWordRow(word: Word, onPlayAudio: (String) -> Unit) {
             word.fullMeaning ?: word.meaning,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            maxLines = 2
         )
     }
 }
@@ -494,7 +495,7 @@ private fun HomeModuleCard(
                     subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = content.copy(alpha = 0.78f),
-                    maxLines = 1
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(8.dp))
                 Surface(

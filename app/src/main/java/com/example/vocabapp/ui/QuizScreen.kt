@@ -322,7 +322,7 @@ private fun QuizFlow(
                 // 第一步：5 选 1 认识自测
                 if (config.resetProficiency && index == 0) {
                     Text(
-                        "主动自测：本次测过的单词会重置旧熟练度，按本次表现重新安排复习",
+                        "本次测过的词将按表现重新安排复习",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )

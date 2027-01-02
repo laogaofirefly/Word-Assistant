@@ -94,7 +94,7 @@ fun LevelCard(
                     trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
                 )
                 Text(
-                    "经验 ${info.xpInLevel} / ${info.xpForNext} · 还需 ${info.xpForNext - info.xpInLevel} 词升到 Lv.${info.level + 1} · 累计 ${info.totalXp} 词",
+                    "还需 ${info.xpForNext - info.xpInLevel} 词升到 Lv.${info.level + 1}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                     textAlign = TextAlign.Start

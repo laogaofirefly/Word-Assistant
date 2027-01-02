@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,7 +24,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,10 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.DueWord
 import com.example.vocabapp.data.PushSettings
+import com.example.vocabapp.ui.theme.CompactButtonPadding
 import com.example.vocabapp.ui.theme.SmoothProgress
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
@@ -104,11 +104,6 @@ fun DailyReviewScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Text(
-                            "艾宾浩斯遗忘曲线 · 保持率阈值 75%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
                     }
                 }
                 Spacer(Modifier.height(18.dp))
@@ -127,34 +122,31 @@ fun DailyReviewScreen(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (due.isNotEmpty()) "按保持率由低到高排列，最易遗忘的优先出现"
-                    else "今天没有到期的单词，保持得不错，可以继续自测新词",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                )
                 Spacer(Modifier.height(18.dp))
                 if (due.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { onStartReview(due) },
-                            modifier = Modifier.weight(1.25f).height(48.dp)
-                        ) { Text("开始今日巩固（${due.size} 词）") }
+                            modifier = Modifier.weight(1.25f).heightIn(min = 48.dp),
+                            contentPadding = CompactButtonPadding,
+                        ) { Text("开始巩固 · ${due.size} 词") }
                         FilledTonalButton(
                             onClick = onOpenDueList,
-                            modifier = Modifier.weight(0.85f).height(48.dp)
+                            modifier = Modifier.weight(0.85f).heightIn(min = 48.dp),
+                            contentPadding = CompactButtonPadding,
                         ) { Text("查看清单") }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = onOpenDueList,
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = CompactButtonPadding,
                         ) { Text("待巩固清单") }
                         Button(
                             onClick = onGoToStudy,
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = CompactButtonPadding,
                         ) { Text("去背单词") }
                     }
                 }
@@ -244,7 +236,7 @@ fun DailyReviewScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
-                                maxLines = 1
+                                maxLines = 2
                             )
                             Text(
                                 "$daysLeft 天后",
@@ -257,7 +249,7 @@ fun DailyReviewScreen(
             }
         }
 
-        // 提醒状态与规则
+        // 提醒状态
         Card(
             modifier = Modifier.fillMaxWidth().glassEdge().appear(3),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -282,15 +274,6 @@ fun DailyReviewScreen(
                     )
                     TextButton(onClick = onGoToSettings) { Text("去设置") }
                 }
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "复习规则：记忆保持率 R(t)=e^(-t/S) 降到 75% 时进入待巩固清单；熟练度与巩固次数越高，记忆强度 S 越大、复习间隔越长。提醒时间与通知权限可在「设置」中自由调整。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Start
-                )
             }
         }
         Spacer(Modifier.height(6.dp))

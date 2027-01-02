@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,7 @@ import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.ProgressRecord
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.progressKeyForDeck
+import com.example.vocabapp.ui.theme.CompactButtonPadding
 import com.example.vocabapp.ui.theme.SectionTitle
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
@@ -219,7 +221,8 @@ fun StudyScreen(
             ) {
                 FilledTonalButton(
                     onClick = onStartRecite,
-                    modifier = Modifier.weight(1f).height(48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = CompactButtonPadding,
                 ) {
                     Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -228,9 +231,10 @@ fun StudyScreen(
                 Button(
                     onClick = onStartQuiz,
                     enabled = selfTestEnabled && selectedDeck != null && total > 0,
-                    modifier = Modifier.weight(1f).height(48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = CompactButtonPadding,
                 ) {
-                    Text("开始自测 · ${if (mode == StudyMode.RECOGNIZE) "只认识" else "会写"}")
+                    Text("自测 · ${if (mode == StudyMode.RECOGNIZE) "只认识" else "会写"}")
                 }
             }
         }

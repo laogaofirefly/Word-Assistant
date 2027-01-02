@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.check.CheckConstants
@@ -90,6 +91,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import androidx.compose.animation.AnimatedContent
+import com.example.vocabapp.ui.theme.CompactButtonPadding
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
@@ -313,7 +315,7 @@ private fun CheckRoleSelect(
         }
 
         Text(
-            "使用提示：两台设备需连接同一个 Wi-Fi 或热点，安装本版本应用；背诵端展示英文，检查端看到英文与释义并逐词判定，结束后错词自动写入背诵端的历史记录。",
+            "同一 Wi-Fi 下扫描房间或输入背诵端 IP",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -420,7 +422,7 @@ private fun ReciterSetupView(
                         chosen.second,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
@@ -433,7 +435,8 @@ private fun ReciterSetupView(
                 Button(
                     onClick = { onStart(chosen.first, chosen.second) },
                     enabled = chosen.first.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                    contentPadding = CompactButtonPadding,
                 ) {
                     Text(
                         if (chosen.first.isEmpty()) "请先选择要检查的单词"
@@ -478,7 +481,7 @@ private fun CheckerJoinView(
             }
         }
 
-        Button(onClick = onScan, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+        Button(onClick = onScan, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), contentPadding = CompactButtonPadding) {
             Icon(Icons.Default.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("扫描局域网检查房间")
@@ -508,7 +511,7 @@ private fun CheckerJoinView(
         }
 
         Text(
-            "请让背诵端先创建检查房间并停留在等待页。若路由器隔离广播导致扫描不到房间，请输入背诵端显示的 IP 地址。",
+            "扫描房间，或输入背诵端 IP",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -579,7 +582,7 @@ private fun CheckHostWaiting(
             }
         }
         Text(
-            "让检查端进入「单词检查 → 我是检查端」，扫描加入或手动输入上面的 IP。",
+            "让检查端扫描加入或输入上方 IP",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -759,7 +762,7 @@ private fun CheckReciting(
                 wrongWords = state.judgements.filterNot { it.correct }.map { it.word },
                 onPlayAudio = onPlayAudio
             )
-            Button(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            Button(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), contentPadding = CompactButtonPadding) {
                 Icon(Icons.Default.History, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("查看历史记录")
@@ -945,7 +948,8 @@ private fun CheckChecking(
                         val elapsed = ((System.nanoTime() - questionStart) / 1_000_000L).coerceAtLeast(0L)
                         manager.submitJudgement(true, elapsed)
                     },
-                    modifier = Modifier.weight(1f).height(64.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 64.dp),
+                    contentPadding = CompactButtonPadding,
                 ) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(6.dp))
@@ -960,20 +964,13 @@ private fun CheckChecking(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
-                    modifier = Modifier.weight(1f).height(64.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 64.dp)
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("错误", style = MaterialTheme.typography.titleMedium)
                 }
             }
-            Text(
-                "点击后自动进入下一个单词",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
             FilledTonalButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("退出检查") }
         }
     }
@@ -1000,7 +997,7 @@ private fun ProgressHeader(label: String, scope: String, current: Int, total: In
                 scope,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                maxLines = 1
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             LinearProgressIndicator(
                 progress = { if (total == 0) 0f else (current.toFloat() / total).coerceIn(0f, 1f) },
@@ -1110,7 +1107,7 @@ private fun CheckErrorView(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
-        Button(onClick = onBackToRole, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+        Button(onClick = onBackToRole, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), contentPadding = CompactButtonPadding) {
             Text("返回角色选择")
         }
         Spacer(Modifier.height(8.dp))
@@ -1181,7 +1178,7 @@ private fun CheckHistoryScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("清空检查历史") },
-            text = { Text("确定删除全部 ${history.size} 次检查记录吗？此操作不可恢复。") },
+            text = { Text("确定删除全部 ${history.size} 次检查记录吗？") },
             confirmButton = {
                 TextButton(onClick = { confirmClear = false; onClear() }) {
                     Text("清空", color = MaterialTheme.colorScheme.error)

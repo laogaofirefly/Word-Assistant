@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.BuildConfig
@@ -183,12 +184,6 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "到点由系统状态栏弹出通知，无需打开软件；点击通知直达待巩固清单",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
                 Switch(checked = pushSettings.enabled, onCheckedChange = onTogglePush)
             }
@@ -252,11 +247,6 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(2.dp))
             TextButton(onClick = onTestNotification) { Text("发送测试通知") }
-            Text(
-                "如未弹出横幅，请确认系统通知/横幅/声音已允许，并允许本应用后台运行与自启动",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
 
         SettingsSection(icon = Icons.Default.Image, title = "背景图片", order = 2) {
@@ -318,7 +308,7 @@ fun SettingsScreen(
                         if (settings.musicTracks.isEmpty()) {
                             "可一次添加多首，文件会复制到应用内部存储"
                         } else {
-                            "已添加 ${settings.musicTracks.size} 首 · 删除手机原文件不影响播放"
+                            "已添加 ${settings.musicTracks.size} 首"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -400,7 +390,7 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                     color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     if (isActive) "正在播放 · 点击可重新开始" else "点击切换播放",
@@ -445,7 +435,7 @@ fun SettingsScreen(
                     Text("自动播放单词发音", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "进入自测新题或切换到下一个背诵单词时自动朗读（仍可点击喇叭手动播放）",
+                        "切题时自动朗读",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -523,7 +513,7 @@ fun SettingsScreen(
             var modelInput by remember(settings.cloudOcrModel) { mutableStateOf(settings.cloudOcrModel) }
             var baseInput by remember(settings.cloudOcrBaseUrl) { mutableStateOf(settings.cloudOcrBaseUrl) }
             Text(
-                "手写单词笔记、倾斜/旋转照片等离线识别不理想时，可改用云端多模态识别（需联网）。配置阿里云通义千问（DashScope）API Key 即可，也可改为任意 OpenAI 兼容端点。",
+                "配置 OpenAI 兼容 API Key 后可识别手写与倾斜照片",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -575,7 +565,7 @@ fun SettingsScreen(
         }
 
         Text(
-            "Word Assistant v${BuildConfig.VERSION_NAME} · 词库、背景图、音乐与学习记录均保存在应用内部存储",
+            "Word Assistant v${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)

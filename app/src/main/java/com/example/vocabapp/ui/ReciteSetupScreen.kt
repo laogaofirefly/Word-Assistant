@@ -194,7 +194,7 @@ fun ReciteSetupScreen(
                             }
                         },
                         enabled = plannedWords.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -288,7 +288,7 @@ fun ReciteSetupScreen(
                                         if (requestedCount <= 0) {
                                             "不限制 · 背完剩余 $total 词"
                                         } else {
-                                            "自由填写不设上限；当前可选 $total 词，超出则背完剩余全部"
+                                            "当前可选 $total 词"
                                         }
                                     )
                                 },
@@ -324,7 +324,7 @@ fun ReciteSetupScreen(
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    "已背完 ${completedWordKeys.size} / ${allWords.size} 词（每词记住 $required 次）",
+                                    "已背完 ${completedWordKeys.size} / ${allWords.size} 词",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -388,7 +388,7 @@ fun ReciteSetupScreen(
                                     if (sequentialWords.isEmpty()) {
                                         append("当前没有待背单词，可关闭「跳过已背完的词」或重置背诵记录")
                                     } else {
-                                        append("将背诵剩余词表第 $safeStart ~ ${safeStart + sequentialWords.size - 1} 个，共 ${sequentialWords.size} 词")
+                                        append("共 ${sequentialWords.size} 词")
                                         if (requestedCount >= total - startIndex && total > 0) {
                                             append("（已背完剩余全部）")
                                         }
@@ -414,14 +414,7 @@ fun ReciteSetupScreen(
                             onPlayAudio = onPlayAudio,
                             maxHeight = 340.dp
                         )
-                        Text(
-                            "已勾选 ${manualSelectedWords.size} 词将进入本次背诵" +
-                                if (skipCompleted && completedWordKeys.isNotEmpty()) {
-                                    "（已排除 ${completedWordKeys.size} 个背完的词）"
-                                } else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text("已勾选 ${manualSelectedWords.size} 词")
                     }
                 }
             }

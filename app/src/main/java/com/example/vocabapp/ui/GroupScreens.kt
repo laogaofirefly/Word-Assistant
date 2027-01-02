@@ -219,7 +219,7 @@ fun GroupListScreen(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("删除小组") },
-            text = { Text("确定删除「${target.name}」吗？组内 ${target.words.size} 个单词及该小组的熟练度记录将被移除，其他词库与小组不受影响。") },
+            text = { Text("确定删除「${target.name}」吗？组内 ${target.words.size} 个单词将被移除。") },
             confirmButton = {
                 TextButton(onClick = { onDelete(target); deleteTarget = null }) {
                     Text("删除", color = MaterialTheme.colorScheme.error)
@@ -266,7 +266,7 @@ fun GroupDetailScreen(
         topBar = {
             AppTopBar(
                 title = group.name,
-                subtitle = "${group.words.size} 个单词 · 进度独立统计",
+                subtitle = "${group.words.size} 个单词",
                 onBack = onBack,
                 actions = {
                     TextButton(onClick = { showAdd = true }) {

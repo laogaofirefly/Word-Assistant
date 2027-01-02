@@ -329,7 +329,7 @@ fun WordPickerList(
         }
         Text(
             buildString {
-                append("已选 $selectedInPool 词 · 候选共 ${selectable.size} 词（词表可完整滚动，不受 100 个限制）")
+                append("已选 $selectedInPool 词 · 候选共 ${selectable.size} 词")
                 if (pool.size > selectable.size) append(" · 已排除 ${pool.size - selectable.size} 词")
             },
             style = MaterialTheme.typography.labelSmall,
@@ -409,7 +409,7 @@ fun WordPickerList(
                                 word.fullMeaning ?: word.meaning,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                maxLines = 2
                             )
                         }
                     }
@@ -429,7 +429,7 @@ fun WordPickerList(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "当前候选共 ${selectable.size} 词，序号从 1 开始；会在已有勾选基础上追加。",
+                        "序号 1 ~ ${selectable.size}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

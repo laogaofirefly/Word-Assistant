@@ -43,6 +43,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
@@ -246,7 +247,7 @@ fun AnimatedNumber(
         label = "animatedNumber",
         modifier = modifier
     ) { text ->
-        Text(text, style = style, color = color, maxLines = 1)
+        Text(text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

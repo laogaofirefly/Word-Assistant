@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.example.vocabapp.data.ProficiencyCalculator
 import com.example.vocabapp.data.Word
 import com.example.vocabapp.data.progressKeyForDeck
+import com.example.vocabapp.ui.theme.CompactButtonPadding
 import com.example.vocabapp.ui.theme.AppTopBar
 import com.example.vocabapp.ui.theme.EaseInCubic
 import com.example.vocabapp.ui.theme.EaseOutExpo
@@ -169,14 +171,14 @@ fun ReciteScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "$completedWords 个单词均已记住 $required 次，下面进行一遍背诵后自测（${config.quizMode.title}）",
+                        "已完成 $completedWords 词，进入自测",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(28.dp))
-                    Button(onClick = onComplete, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Text("开始自测 · ${if (config.quizMode == com.example.vocabapp.data.StudyMode.RECOGNIZE) "只认识" else "会写"}")
+                    Button(onClick = onComplete, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), contentPadding = CompactButtonPadding) {
+                        Text("自测 · ${if (config.quizMode == com.example.vocabapp.data.StudyMode.RECOGNIZE) "只认识" else "会写"}")
                     }
                     Spacer(Modifier.height(10.dp))
                     OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
@@ -328,46 +330,36 @@ fun ReciteScreen(
                             onClick = {
                                 if (index + 1 >= words.size) startRecall() else index += 1
                             },
-                            modifier = Modifier.fillMaxWidth().height(56.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            contentPadding = CompactButtonPadding,
                         ) {
                             Text(if (index + 1 >= words.size) "记住了，进入随机复现" else "记住了，下一个")
                         }
-                        Text(
-                            "第一轮按顺序浏览 ${words.size} 词，随后随机打乱逐词复现",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     } else if (recallWord != null) {
                         if (!meaningRevealed) {
                             Button(
                                 onClick = { meaningRevealed = true },
-                                modifier = Modifier.fillMaxWidth().height(56.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                contentPadding = CompactButtonPadding,
                             ) { Text("继续") }
-                            Text(
-                                "先回想释义，点「继续」后再判断记住或忘记",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         } else {
                             val wordCount = counts[wordKey(recallWord)] ?: 0
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedButton(
                                     onClick = { judge(recallWord, remembered = false) },
-                                    modifier = Modifier.weight(1f).height(56.dp)
+                                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                                    contentPadding = CompactButtonPadding,
                                 ) { Text("忘记") }
                                 Button(
                                     onClick = { judge(recallWord, remembered = true) },
-                                    modifier = Modifier.weight(1.4f).height(56.dp)
+                                    modifier = Modifier.weight(1.4f).heightIn(min = 56.dp),
+                                    contentPadding = CompactButtonPadding,
                                 ) {
                                     Text("记住了${if (wordCount + 1 >= required) " · 完成" else " (${wordCount + 1}/$required)"}")
                                 }
                             }
                             Text(
-                                "随机复现：每个词需连续记住 $required 次，点「忘记」则重新计数并稍后再次出现",
+                                "连续记住 $required 次，点「忘记」重新计数",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
