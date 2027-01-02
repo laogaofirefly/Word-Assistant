@@ -195,12 +195,6 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     var studyMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
     var selfTestEnabled by remember { mutableStateOf(true) }
     var reviewMode by remember { mutableStateOf(StudyMode.RECOGNIZE) }
-    val selectedDeck = (route as? AppRoute.DeckDetail)?.deckId?.let { id ->
-        viewModel.decks.value.firstOrNull { it.id == id }
-    }
-    val selectedGroup = (route as? AppRoute.GroupDetail)?.groupId?.let { id ->
-        viewModel.groups.value.firstOrNull { it.id == id }
-    }
     val studyDeck = viewModel.decks.value.firstOrNull { it.id == studyDeckId }
         ?: viewModel.decks.value.firstOrNull()
     val allLearnDecks = remember(viewModel.decks.value, viewModel.groups.value) {
@@ -600,7 +594,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             )
 
             is AppRoute.GroupDetail -> {
-                val group = selectedGroup
+                val group = viewModel.groups.value.firstOrNull { it.id == currentRoute.groupId }
                 if (group != null) {
                     val groupDeck = group.asDeck()
                     GroupDetailScreen(
@@ -664,7 +658,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             )
 
             is AppRoute.DeckEditor -> {
-                val deck = selectedDeck
+                val deck = viewModel.decks.value.firstOrNull { it.id == currentRoute.deckId }
                 if (deck != null && !deck.isBuiltIn) {
                     DeckEditorScreen(
                         deck = deck,
@@ -687,7 +681,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             )
 
             is AppRoute.DeckDetail -> {
-                val deck = selectedDeck
+                val deck = viewModel.decks.value.firstOrNull { it.id == currentRoute.deckId }
                 if (deck != null) {
                     DeckDetailScreen(
                         deck = deck,
@@ -1251,7 +1245,7 @@ private fun DeckDetailScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                itemsIndexed(filtered, key = { _, word -> word.word }) { index, word ->
+                itemsIndexed(filtered, key = { idx, word -> "${word.word.trim().lowercase()}_$idx" }) { index, word ->
                     WordRow(
                         index = index + 1,
                         word = word,

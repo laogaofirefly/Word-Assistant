@@ -1,6 +1,7 @@
 package com.example.vocabapp.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -124,24 +125,32 @@ fun DeckEditorScreen(
     val allVisibleSelected = filtered.isNotEmpty() && filtered.all { it.wordKey() in selected }
 
     fun applyWord(target: EditorTarget) {
-        val word = target.draft.copy(
-            word = target.draft.word.trim(),
-            meaning = target.draft.meaning.trim()
-        )
-        if (word.word.isEmpty() || word.meaning.isEmpty()) return
+        val wordText = target.draft.word.trim()
+        val meaningText = target.draft.meaning.trim()
+        if (wordText.isEmpty() || meaningText.isEmpty()) return
+        val word = target.draft.copy(word = wordText, meaning = meaningText)
         val nextWords = deck.words.toMutableList()
         if (target.originalKey != null) {
+            // 改词时若与已有单词重名，移除另一条避免重复键与重复学习
+            val dupIdx = nextWords.indexOfFirst {
+                it.wordKey() == word.wordKey() && it.wordKey() != target.originalKey
+            }
+            if (dupIdx >= 0) nextWords.removeAt(dupIdx)
             val idx = nextWords.indexOfFirst { it.wordKey() == target.originalKey }
             if (idx >= 0) nextWords[idx] = word else nextWords.add(word)
         } else {
             val existing = nextWords.indexOfFirst { it.wordKey() == word.wordKey() }
             if (existing >= 0) nextWords[existing] = word else nextWords.add(word)
         }
+        if (target.originalKey != null && target.originalKey in selected) {
+            selected = (selected - target.originalKey) + word.wordKey()
+        }
         onSaveDeck(deck.copy(words = nextWords))
         editorTarget = null
     }
 
     fun deleteWord(key: String) {
+        selected = selected - key
         onSaveDeck(deck.copy(words = deck.words.filterNot { it.wordKey() == key }))
     }
 
@@ -154,6 +163,8 @@ fun DeckEditorScreen(
         selected = emptySet()
         pendingDelete = false
     }
+
+    BackHandler(enabled = editorTarget != null) { editorTarget = null }
 
     editorTarget?.let { target ->
         WordEditorScreen(
@@ -312,7 +323,7 @@ fun DeckEditorScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(filtered, key = { _, w -> w.wordKey() }) { index, word ->
+                itemsIndexed(filtered, key = { idx, w -> "${w.wordKey()}_$idx" }) { index, word ->
                     val key = word.wordKey()
                     val isSelected = key in selected
                     Card(

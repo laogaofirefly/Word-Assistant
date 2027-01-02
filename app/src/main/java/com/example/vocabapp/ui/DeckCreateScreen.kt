@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -112,11 +113,12 @@ fun DeckCreateScreen(
     onBack: () -> Unit
 ) {
     var route by remember { mutableStateOf<CreateRoute>(CreateRoute.Choose) }
-    var deckName by remember { mutableStateOf(defaultDeckName()) }
     var words by remember { mutableStateOf(emptyList<Word>()) }
-    var pendingWordCount by remember { mutableStateOf(0) }
     var ocrLoading by remember { mutableStateOf(false) }
     var ocrError by remember { mutableStateOf<String?>(null) }
+    var pendingSaveWords by remember { mutableStateOf<List<Word>?>(null) }
+    var saveName by remember { mutableStateOf("") }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -143,41 +145,44 @@ fun DeckCreateScreen(
         }
     }
 
-    BackHandler {
+    fun requestSave(list: List<Word>) {
+        val cleaned = dedupeWords(list)
+        if (cleaned.isEmpty()) return
+        words = cleaned
+        saveName = defaultDeckName()
+        pendingSaveWords = cleaned
+    }
+
+    fun handleBack() {
         when (route) {
-            CreateRoute.Choose -> onBack()
-            CreateRoute.OcrReview -> route = CreateRoute.QuickHub
-            CreateRoute.FastType, CreateRoute.Regular -> {
-                if (words.isNotEmpty() || pendingWordCount > 0) {
-                    onSaveDeck(deckName, words)
-                }
+            CreateRoute.Choose -> if (words.isNotEmpty()) {
+                showDiscardConfirm = true
+            } else {
                 onBack()
             }
-            else -> route = CreateRoute.Choose
+            CreateRoute.OcrReview -> route = CreateRoute.QuickHub
+            CreateRoute.QuickHub -> route = CreateRoute.Choose
+            CreateRoute.FastType, CreateRoute.Regular -> route = CreateRoute.Choose
         }
     }
 
+    BackHandler { handleBack() }
+
     when (route) {
         CreateRoute.Choose -> CreateMethodChooseScreen(
-            deckName = deckName,
-            onDeckNameChange = { deckName = it },
+            pendingWordCount = words.size,
             onRegular = { route = CreateRoute.Regular },
             onQuick = { route = CreateRoute.QuickHub },
-            onBack = onBack
+            onBack = ::handleBack
         )
 
         CreateRoute.Regular -> RegularCreateScreen(
-            deckName = deckName,
-            onDeckNameChange = { deckName = it },
             words = words,
             onWordsChange = { words = it },
             onSaveAudio = onSaveAudio,
             onPlayAudio = onPlayAudio,
-            onCreate = { list -> onSaveDeck(deckName, list); onBack() },
-            onBack = {
-                if (words.isNotEmpty()) onSaveDeck(deckName, words)
-                onBack()
-            }
+            onCreate = ::requestSave,
+            onBack = { route = CreateRoute.Choose }
         )
 
         CreateRoute.QuickHub -> QuickCreateHubScreen(
@@ -195,38 +200,97 @@ fun DeckCreateScreen(
         )
 
         CreateRoute.FastType -> FastTypeCreateScreen(
-            deckName = deckName,
             words = words,
             onWordsChange = { words = it },
-            onCreate = { list -> onSaveDeck(deckName, list); onBack() },
-            onBack = {
-                if (words.isNotEmpty()) onSaveDeck(deckName, words)
-                onBack()
-            }
+            onCreate = ::requestSave,
+            onBack = { route = CreateRoute.Choose }
         )
 
         CreateRoute.OcrReview -> OcrReviewScreen(
             words = words,
             onWordsChange = { words = it },
             onRedo = { route = CreateRoute.QuickHub },
-            onCreate = { list -> onSaveDeck(deckName, list); onBack() },
+            onCreate = ::requestSave,
             onBack = { route = CreateRoute.QuickHub }
         )
     }
+
+    pendingSaveWords?.let { list ->
+        AlertDialog(
+            onDismissRequest = { pendingSaveWords = null },
+            title = { Text("命名并保存词库") },
+            text = {
+                Column {
+                    Text(
+                        "共 ${list.size} 个单词，起个名字方便之后查找。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = saveName,
+                        onValueChange = { saveName = it.take(60) },
+                        label = { Text("词库名称") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val finalName = saveName.trim().ifBlank { defaultDeckName() }
+                    pendingSaveWords = null
+                    onSaveDeck(finalName, list)
+                    onBack()
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { pendingSaveWords = null }) { Text("继续编辑") } }
+        )
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text("放弃创建？") },
+            text = { Text("已录入 ${words.size} 个单词，返回后不会保存。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    words = emptyList()
+                    onBack()
+                }) { Text("放弃", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showDiscardConfirm = false }) { Text("继续编辑") } }
+        )
+    }
+}
+
+/** 按单词去重（忽略大小写），保留首次出现的词条 */
+private fun dedupeWords(list: List<Word>): List<Word> {
+    val seen = HashSet<String>()
+    return list.filter { w ->
+        val key = w.word.trim().lowercase()
+        w.meaning.isNotBlank() && key.isNotEmpty() && seen.add(key)
+    }.map { it.copy(word = it.word.trim(), meaning = it.meaning.trim()) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreateMethodChooseScreen(
-    deckName: String,
-    onDeckNameChange: (String) -> Unit,
+    pendingWordCount: Int,
     onRegular: () -> Unit,
     onQuick: () -> Unit,
     onBack: () -> Unit
 ) {
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = { AppTopBar(title = "创建词库", onBack = onBack) }
+        topBar = {
+            AppTopBar(
+                title = "创建词库",
+                subtitle = "选一种方式开始录入，完成时再命名保存",
+                onBack = onBack
+            )
+        }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -236,13 +300,20 @@ private fun CreateMethodChooseScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            OutlinedTextField(
-                value = deckName,
-                onValueChange = onDeckNameChange,
-                label = { Text("词库名称") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().appear(0)
-            )
+            if (pendingWordCount > 0) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().glassEdge().appear(0),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Text(
+                        "已录入 $pendingWordCount 个单词，可继续选择方式补充或进入后完成保存。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
             Text(
                 "选择创建方式",
                 style = MaterialTheme.typography.titleMedium,
@@ -316,8 +387,6 @@ private fun CreateModeCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RegularCreateScreen(
-    deckName: String,
-    onDeckNameChange: (String) -> Unit,
     words: List<Word>,
     onWordsChange: (List<Word>) -> Unit,
     onSaveAudio: suspend (Uri) -> String?,
@@ -357,7 +426,11 @@ private fun RegularCreateScreen(
             hasAudio = audioPath != null,
             audioPath = audioPath
         )
-        val updated = words + next
+        val updated = if (words.any { it.wordKey() == w.lowercase() }) {
+            words.map { if (it.wordKey() == w.lowercase()) next else it }
+        } else {
+            words + next
+        }
         onWordsChange(updated)
         word = ""
         meaning = ""
@@ -415,13 +488,6 @@ private fun RegularCreateScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedTextField(
-                value = deckName,
-                onValueChange = onDeckNameChange,
-                label = { Text("词库名称") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
             OutlinedTextField(
                 value = word,
                 onValueChange = { word = it },
@@ -583,7 +649,6 @@ private fun QuickCreateHubScreen(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun FastTypeCreateScreen(
-    deckName: String,
     words: List<Word>,
     onWordsChange: (List<Word>) -> Unit,
     onCreate: (List<Word>) -> Unit,
@@ -619,7 +684,13 @@ private fun FastTypeCreateScreen(
         val w = word.trim()
         val m = meaning.trim()
         if (w.isEmpty() || m.isEmpty()) return
-        onWordsChange(words + Word(word = w, meaning = m))
+        val entry = Word(word = w, meaning = m)
+        val updated = if (words.any { it.wordKey() == w.lowercase() }) {
+            words.map { if (it.wordKey() == w.lowercase()) entry else it }
+        } else {
+            words + entry
+        }
+        onWordsChange(updated)
         word = ""
         meaning = ""
         phase = FastPhase.WORD
@@ -711,12 +782,6 @@ private fun FastTypeCreateScreen(
                     }
                 }
             }
-            Text(
-                "词库名称：$deckName",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
