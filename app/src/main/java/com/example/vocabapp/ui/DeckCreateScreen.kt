@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
@@ -127,6 +128,8 @@ fun DeckCreateScreen(
     onSaveDeck: (String, List<Word>) -> Unit,
     onSaveAudio: suspend (Uri) -> String?,
     onPlayAudio: (String, String?) -> Unit,
+    cloudApiKey: String = "",
+    onCloudRecognize: suspend (Uri) -> List<Word> = { emptyList() },
     onBack: () -> Unit
 ) {
     var route by remember { mutableStateOf<CreateRoute>(CreateRoute.Choose) }
@@ -138,26 +141,41 @@ fun DeckCreateScreen(
     var pendingSaveWords by remember { mutableStateOf<List<Word>?>(null) }
     var saveName by remember { mutableStateOf("") }
     var showDiscardConfirm by remember { mutableStateOf(false) }
+    /** 最近一次选中的图片，供云端重试时复用 */
+    var lastImageUri by remember { mutableStateOf<Uri?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val cloudEnabled = cloudApiKey.isNotBlank()
 
-    val ocrPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            ocrLoading = true
-            ocrError = null
-            scope.launch {
-                val result = runCatching { ImageWordRecognizer.recognize(context, uri) }.getOrDefault(emptyList())
-                ocrLoading = false
-                if (result.isNotEmpty()) {
-                    words = result
-                    ocrError = null
-                    route = CreateRoute.OcrReview
+    fun runOcr(uri: Uri, useCloud: Boolean) {
+        lastImageUri = uri
+        ocrLoading = true
+        ocrError = null
+        scope.launch {
+            val result = if (useCloud) {
+                runCatching { onCloudRecognize(uri) }.getOrDefault(emptyList())
+            } else {
+                runCatching { ImageWordRecognizer.recognize(context, uri) }.getOrDefault(emptyList())
+            }
+            ocrLoading = false
+            if (result.isNotEmpty()) {
+                words = result
+                ocrError = null
+                route = CreateRoute.OcrReview
+            } else {
+                ocrError = if (useCloud) {
+                    "云端未能识别出词条，请检查网络连接或 API Key 是否正确"
                 } else {
-                    ocrError = "未能从图片中识别出词条，请更换清晰图片或使用常规输入"
-                    if (route != CreateRoute.OcrReview) route = CreateRoute.Choose
+                    "未能从图片中识别出词条，请更换清晰图片、改用云端识别或手动录入"
                 }
+                if (route != CreateRoute.OcrReview) route = CreateRoute.Choose
             }
         }
+    }
+
+    var ocrCloudMode by remember { mutableStateOf(false) }
+    val ocrPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) runOcr(uri, useCloud = ocrCloudMode)
     }
 
     // 已连接外接键盘时，首次进入创建页自动打开键盘快速录入（返回后不再强制弹回）
@@ -189,9 +207,15 @@ fun DeckCreateScreen(
         }
     }
 
-    fun startImageOcr() {
+    fun startImageOcr(useCloud: Boolean = false) {
         ocrError = null
+        ocrCloudMode = useCloud
         ocrPicker.launch(arrayOf("image/*"))
+    }
+
+    fun retryCloudOcr() {
+        val uri = lastImageUri
+        if (uri != null) runOcr(uri, useCloud = true)
     }
 
     BackHandler(enabled = pendingSaveWords == null && !showDiscardConfirm && !ocrLoading) { handleBack() }
@@ -201,7 +225,9 @@ fun DeckCreateScreen(
             pendingWordCount = words.size,
             ocrLoading = ocrLoading,
             ocrError = ocrError,
-            onPickImage = ::startImageOcr,
+            cloudEnabled = cloudEnabled,
+            onPickImage = { startImageOcr(false) },
+            onPickImageCloud = { startImageOcr(true) },
             onPasteText = { text ->
                 val parsed = ImageWordRecognizer.parseWords(text)
                 if (parsed.isEmpty()) {
@@ -240,8 +266,11 @@ fun DeckCreateScreen(
         CreateRoute.OcrReview -> OcrReviewScreen(
             words = words,
             ocrError = ocrError,
+            ocrLoading = ocrLoading,
+            cloudEnabled = cloudEnabled,
             onWordsChange = { words = it },
-            onRedo = ::startImageOcr,
+            onRedo = { startImageOcr(false) },
+            onCloudRetry = ::retryCloudOcr,
             onCreate = ::requestSave,
             onBack = { route = CreateRoute.Choose }
         )
@@ -326,7 +355,9 @@ private fun CreateMethodChooseScreen(
     pendingWordCount: Int,
     ocrLoading: Boolean,
     ocrError: String?,
+    cloudEnabled: Boolean,
     onPickImage: () -> Unit,
+    onPickImageCloud: () -> Unit,
     onPasteText: (String) -> Unit,
     onRegular: () -> Unit,
     onFastType: () -> Unit,
@@ -403,6 +434,16 @@ private fun CreateMethodChooseScreen(
                 }
             }
             ModeCards(rowLayout = LocalAdaptiveWindow.current.useSplitLayout)
+            if (cloudEnabled) {
+                CreateModeCard(
+                    5,
+                    Icons.Default.Cloud,
+                    "云端高精度识别",
+                    "手写、倾斜或旋转的照片识别更准，需联网；调用配置的云端大模型识别后同样可编辑核对。",
+                    modifier = Modifier.appear(5),
+                    onClick = onPickImageCloud
+                )
+            }
             if (ocrLoading) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -837,8 +878,11 @@ private enum class FastPhase { WORD, MEANING }
 private fun OcrReviewScreen(
     words: List<Word>,
     ocrError: String?,
+    ocrLoading: Boolean,
+    cloudEnabled: Boolean,
     onWordsChange: (List<Word>) -> Unit,
     onRedo: () -> Unit,
+    onCloudRetry: () -> Unit,
     onCreate: (List<Word>) -> Unit,
     onBack: () -> Unit
 ) {
@@ -892,8 +936,31 @@ private fun OcrReviewScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
             }
-            TextButton(onClick = onRedo, modifier = Modifier.padding(horizontal = 12.dp)) {
-                Text("重新选择图片识别")
+            if (ocrLoading) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("正在识别图片中的词条…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(onClick = onRedo) {
+                    Text("重新选择图片识别")
+                }
+                if (cloudEnabled) {
+                    TextButton(onClick = onCloudRetry, enabled = !ocrLoading) {
+                        Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("云端高精度识别")
+                    }
+                }
             }
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),

@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.BuildConfig
 import com.example.vocabapp.data.AppSettings
@@ -112,6 +113,7 @@ fun SettingsScreen(
     onPushTimeChange: (hour: Int, minute: Int) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onTestNotification: () -> Unit,
+    onCloudOcrConfigChange: (apiKey: String, baseUrl: String, model: String) -> Unit,
     padding: PaddingValues
 ) {
     val context = LocalContext.current
@@ -513,6 +515,62 @@ fun SettingsScreen(
                 "进入背诵页面时仍可自由修改本次词数与板块，不设上限",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        SettingsSection(icon = Icons.Default.School, title = "云端高精度识别", order = 6) {
+            var keyInput by remember(settings.cloudOcrApiKey) { mutableStateOf(settings.cloudOcrApiKey) }
+            var modelInput by remember(settings.cloudOcrModel) { mutableStateOf(settings.cloudOcrModel) }
+            var baseInput by remember(settings.cloudOcrBaseUrl) { mutableStateOf(settings.cloudOcrBaseUrl) }
+            Text(
+                "手写单词笔记、倾斜/旋转照片等离线识别不理想时，可改用云端多模态识别（需联网）。配置阿里云通义千问（DashScope）API Key 即可，也可改为任意 OpenAI 兼容端点。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = keyInput,
+                onValueChange = {
+                    keyInput = it
+                    onCloudOcrConfigChange(it, baseInput, modelInput)
+                },
+                label = { Text("API Key") },
+                placeholder = { Text("sk-…") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = modelInput,
+                onValueChange = {
+                    modelInput = it
+                    onCloudOcrConfigChange(keyInput, baseInput, it)
+                },
+                label = { Text("模型名") },
+                placeholder = { Text("qwen-vl-max") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = baseInput,
+                onValueChange = {
+                    baseInput = it
+                    onCloudOcrConfigChange(keyInput, it, modelInput)
+                },
+                label = { Text("接口端点（OpenAI 兼容）") },
+                placeholder = { Text("https://dashscope.aliyuncs.com/compatible-mode/v1") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (settings.cloudOcrApiKey.isBlank()) "尚未配置 API Key，图片识别将仅使用离线引擎。"
+                else "已配置云端识别，创建词库时可切换到「云端高精度识别」。",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (settings.cloudOcrApiKey.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.primary
             )
         }
 

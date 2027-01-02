@@ -3,6 +3,12 @@ package com.example.vocabapp.ocr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.net.Uri
 import com.example.vocabapp.data.Word
 import com.googlecode.tesseract.android.TessBaseAPI
@@ -14,11 +20,18 @@ import java.util.Locale
 /**
  * 完全离线的图片单词识别：Tesseract4Android + eng/chi_sim 快速训练数据。
  *
- * 将识别出的文本按行解析为「英文单词 + 中文释义」，结果进入可编辑确认页，
- * 用户核对/补全后再一键写入词库。
+ * 识别前会做两件事提升成功率：
+ * 1. 方向检测——用缩小图在 0/90/180/270 度各识别一次，按「英文单词密度」选出正确朝向，
+ *    解决手机横拍导致文字竖排而识别失败的问题；
+ * 2. 图像增强——灰度化 + 放大（最长边约 3000px），让手写/印刷小字更清晰。
+ *
+ * 说明：Tesseract 是印刷体引擎，对手写体（尤其手写中文）仍有能力上限；
+ * 高精度手写识别请走云端通道（CloudOcrClient）。
  */
 object ImageWordRecognizer {
     private const val LANGUAGES = "eng+chi_sim"
+    private const val FULL_EDGE = 3000
+    private const val DETECT_EDGE = 640
     private val headerWords = setOf("word", "words", "meaning", "translation", "example", "单词", "释义", "中文", "意思", "词汇")
 
     /** 首次使用时把 assets 中的训练数据复制到私有目录 */
@@ -48,20 +61,112 @@ object ImageWordRecognizer {
             !File(targetDir, "chi_sim.traineddata").exists()
         ) return@withContext emptyList()
 
-        val bitmap = loadBitmap(context, uri) ?: return@withContext emptyList()
+        val full = loadBitmap(context, uri, FULL_EDGE) ?: return@withContext emptyList()
         val api = TessBaseAPI()
         try {
             if (!api.init(context.filesDir.absolutePath, LANGUAGES)) return@withContext emptyList()
             api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
-            api.setImage(bitmap)
+
+            // 1. 方向检测（缩小图，快速）
+            val detection = loadBitmap(context, uri, DETECT_EDGE)
+            val rotation = if (detection != null) {
+                detectRotation(api, detection)
+            } else {
+                0
+            }
+            if (detection != null && detection !== full) detection.recycle()
+
+            // 2. 旋转矫正 + 图像增强
+            val oriented = rotate(full, rotation.toFloat())
+            if (oriented !== full) full.recycle()
+            val processed = preprocess(oriented)
+
+            // 3. 正式识别
+            api.setImage(processed)
             val text = api.getUTF8Text().orEmpty()
+            processed.recycle()
             parseWords(text)
         } catch (e: Exception) {
             emptyList()
         } finally {
             runCatching { api.recycle() }
-            bitmap.recycle()
+            if (!full.isRecycled) full.recycle()
         }
+    }
+
+    /** 用缩小图在 4 个朝向各识别一次，返回英文单词密度最高的朝向 */
+    private fun detectRotation(api: TessBaseAPI, src: Bitmap): Int {
+        // 先试 0 度：绝大多数正拍照片无需额外开销
+        api.setImage(src)
+        val score0 = englishDensity(api.getUTF8Text().orEmpty())
+        if (score0 >= 5) return 0
+
+        var best = 0
+        var bestScore = score0
+        for (deg in intArrayOf(90, 180, 270)) {
+            val r = rotate(src, deg.toFloat())
+            api.setImage(r)
+            val score = englishDensity(api.getUTF8Text().orEmpty())
+            if (score > bestScore) {
+                bestScore = score
+                best = deg
+            }
+            r.recycle()
+        }
+        return best
+    }
+
+    /** 统计连续 2 个及以上英文字母的序列数，作为「该方向是否横排可读」的评分 */
+    private fun englishDensity(text: String): Int {
+        var count = 0
+        var run = 0
+        for (ch in text) {
+            if (ch in 'a'..'z' || ch in 'A'..'Z') {
+                run++
+                if (run == 2) count++
+            } else {
+                run = 0
+            }
+        }
+        return count
+    }
+
+    /** 旋转 bitmap，透明边角用白色填充（利于 OCR） */
+    private fun rotate(src: Bitmap, degrees: Float): Bitmap {
+        if (degrees == 0f) return src
+        val matrix = Matrix().apply { postRotate(degrees) }
+        val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+        val result = Bitmap.createBitmap(rotated.width, rotated.height, Bitmap.Config.ARGB_8888)
+        result.eraseColor(Color.WHITE)
+        Canvas(result).drawBitmap(rotated, 0f, 0f, null)
+        rotated.recycle()
+        return result
+    }
+
+    /** 灰度化 + 放大到最长边约 3000px，提升小字与手写识别率 */
+    private fun preprocess(src: Bitmap): Bitmap {
+        val maxEdge = FULL_EDGE
+        val longest = maxOf(src.width, src.height)
+        val scaled = if (longest < maxEdge) {
+            val s = maxEdge.toFloat() / longest
+            Bitmap.createScaledBitmap(
+                src,
+                (src.width * s).toInt(),
+                (src.height * s).toInt(),
+                true
+            )
+        } else {
+            src
+        }
+        val gray = Bitmap.createBitmap(scaled.width, scaled.height, Bitmap.Config.ARGB_8888)
+        val paint = Paint().apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+            isFilterBitmap = true
+        }
+        Canvas(gray).drawBitmap(scaled, 0f, 0f, paint)
+        if (scaled !== src) scaled.recycle()
+        src.recycle()
+        return gray
     }
 
     /** 直接从已识别文本解析词条（也便于粘贴 OCR 文本时复用） */
@@ -147,13 +252,12 @@ object ImageWordRecognizer {
 
     private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'
 
-    private fun loadBitmap(context: Context, uri: Uri): Bitmap? {
+    private fun loadBitmap(context: Context, uri: Uri, maxEdge: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { input ->
             BitmapFactory.decodeStream(input, null, bounds)
         } ?: return null
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val maxEdge = 2000
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
         while (longest / (sample * 2) >= maxEdge) sample *= 2

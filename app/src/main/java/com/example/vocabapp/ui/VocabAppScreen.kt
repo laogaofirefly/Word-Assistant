@@ -671,6 +671,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 onSaveDeck = { name, words -> viewModel.createDeck(name, words) },
                 onSaveAudio = { uri -> viewModel.saveWordAudio(uri) },
                 onPlayAudio = { word, path -> playCustomAudio(word, path) },
+                cloudApiKey = viewModel.appSettings.value.cloudOcrApiKey,
+                onCloudRecognize = { uri -> viewModel.recognizeCloudImage(uri) },
                 onBack = ::goBack
             )
 
@@ -845,6 +847,7 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     onPushTimeChange = ::updatePushTime,
                     onRequestNotificationPermission = ::requestNotificationPermission,
                     onTestNotification = ::sendTestNotification,
+                    onCloudOcrConfigChange = viewModel::setCloudOcrConfig,
                     padding = padding
                 )
             }

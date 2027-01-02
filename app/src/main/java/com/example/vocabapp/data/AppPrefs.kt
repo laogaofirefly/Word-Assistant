@@ -35,7 +35,13 @@ data class AppSettings(
     /** 背诵默认词数：0 表示「不限制 / 按词库剩余全部」，>0 为默认数量 */
     val defaultReciteCount: Int = 10,
     /** 背诵后默认进入的自测板块：RECOGNIZE / SPELL */
-    val defaultQuizMode: String = "RECOGNIZE"
+    val defaultQuizMode: String = "RECOGNIZE",
+    /** 云端高精度识别的 API Key（留空表示未配置，仅离线识别） */
+    val cloudOcrApiKey: String = "",
+    /** 云端识别服务端点（OpenAI 兼容，默认阿里云通义千问） */
+    val cloudOcrBaseUrl: String = "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    /** 云端识别模型名 */
+    val cloudOcrModel: String = "qwen-vl-max"
 )
 
 class AppPrefsRepository(private val context: Context) {
@@ -64,7 +70,11 @@ class AppPrefsRepository(private val context: Context) {
                 autoPlayWordAudio = obj.optBoolean("autoPlayWordAudio", false),
                 defaultReciteCount = obj.optInt("defaultReciteCount", 10).coerceIn(0, 999_999),
                 defaultQuizMode = obj.optString("defaultQuizMode", "RECOGNIZE")
-                    .takeIf { it in setOf("RECOGNIZE", "SPELL") } ?: "RECOGNIZE"
+                    .takeIf { it in setOf("RECOGNIZE", "SPELL") } ?: "RECOGNIZE",
+                cloudOcrApiKey = obj.optString("cloudOcrApiKey"),
+                cloudOcrBaseUrl = obj.optString("cloudOcrBaseUrl", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+                    .ifBlank { "https://dashscope.aliyuncs.com/compatible-mode/v1" },
+                cloudOcrModel = obj.optString("cloudOcrModel", "qwen-vl-max").ifBlank { "qwen-vl-max" }
             )
         } catch (e: Exception) {
             AppSettings()
@@ -92,6 +102,9 @@ class AppPrefsRepository(private val context: Context) {
             .put("autoPlayWordAudio", settings.autoPlayWordAudio)
             .put("defaultReciteCount", settings.defaultReciteCount)
             .put("defaultQuizMode", settings.defaultQuizMode)
+            .put("cloudOcrApiKey", settings.cloudOcrApiKey)
+            .put("cloudOcrBaseUrl", settings.cloudOcrBaseUrl)
+            .put("cloudOcrModel", settings.cloudOcrModel)
         val tmp = File(storeFile.parentFile, "app_prefs.json.tmp")
         tmp.writeText(obj.toString(), Charsets.UTF_8)
         if (storeFile.exists()) storeFile.delete()

@@ -31,6 +31,7 @@ import com.example.vocabapp.data.groupDeckId
 import com.example.vocabapp.data.progressKeyForDeck
 import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.notification.ReviewNotifier
+import com.example.vocabapp.ocr.CloudOcrClient
 import com.example.vocabapp.pk.PkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -467,6 +468,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun saveWordAudio(uri: Uri): String? = repository.media.saveAudio(uri)
 
     fun deleteWordMedia(path: String?) = repository.media.delete(path)
+
+    /** 云端高精度识别图片中的单词（OpenAI 兼容端点，需在设置中配置 API Key） */
+    suspend fun recognizeCloudImage(uri: Uri): List<Word> {
+        val s = appSettings.value
+        return CloudOcrClient.recognize(
+            getApplication(), uri, s.cloudOcrBaseUrl, s.cloudOcrApiKey, s.cloudOcrModel
+        )
+    }
+
+    fun setCloudOcrConfig(apiKey: String, baseUrl: String, model: String) {
+        saveAppSettings(
+            appSettings.value.copy(
+                cloudOcrApiKey = apiKey,
+                cloudOcrBaseUrl = baseUrl,
+                cloudOcrModel = model
+            )
+        )
+    }
 
     suspend fun exportDeckText(
         deck: Deck,
