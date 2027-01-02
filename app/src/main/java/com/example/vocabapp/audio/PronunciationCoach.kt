@@ -10,6 +10,8 @@ import android.media.MediaFormat
 import android.media.MediaRecorder
 import com.example.vocabapp.data.BuiltInDictionary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -37,16 +39,31 @@ data class PronunciationAssessment(
 private const val SAMPLE_RATE = 16000
 private const val FRAME_MS = 20
 private const val HOP_MS = 10
-private const val MAX_RECORD_MS = 6000L
-private const val VOICE_RMS = 0.012f
+private const val CHUNK_MS = 50L
+/** 等待用户开口的最长时间；这段时间内只有底噪则不评分 */
+private const val MAX_WAIT_VOICE_MS = 8000L
+/** 开口后最长录制时长 */
+private const val MAX_SPEECH_MS = 6000L
+/** 判定「真的开口」的绝对下限，高于常见麦克风底噪 */
+private const val MIN_START_RMS = 0.028f
+/** 开口后维持录音的较低门槛 */
+private const val KEEP_VOICE_RMS = 0.015f
+/** 尾部静音多久自动结束 */
+private const val SILENCE_TAIL_MS = 550L
+/** 至少要有这么长的有效人声才允许评分 */
+private const val MIN_VOICE_MS = 220L
 
 /**
- * 跟读录音器：16kHz 单声道 16-bit PCM，检测到尾部静音自动停止，最长 6 秒。
- * recordUntilSilence 为阻塞调用，请在后台线程执行。
+ * 跟读录音器：16kHz 单声道 16-bit PCM。
+ * 先采集 100ms 环境底噪自适应抬高门槛，必须检测到真实开口才开始计时与保留音频；
+ * 始终没有开口则返回 null（不评分），开口后检测到尾部静音自动结束，最长 6 秒。
+ * recordUntilSilence 为阻塞调用，必须在后台线程执行。
  */
 class VoiceRecorder {
     @Volatile private var active = false
     private var record: AudioRecord? = null
+    private val _hearingVoice = MutableStateFlow(false)
+    val hearingVoice: StateFlow<Boolean> = _hearingVoice
 
     fun start(): Boolean {
         if (active) return false
@@ -68,6 +85,7 @@ class VoiceRecorder {
         return try {
             rec.startRecording()
             record = rec
+            _hearingVoice.value = false
             active = true
             true
         } catch (e: Exception) {
@@ -78,30 +96,76 @@ class VoiceRecorder {
 
     fun recordUntilSilence(): ShortArray? {
         val rec = record ?: return null
-        val chunk = ShortArray(SAMPLE_RATE / 20) // 50ms
+        val chunk = ShortArray(SAMPLE_RATE * CHUNK_MS.toInt() / 1000) // 50ms
         var data = ShortArray(SAMPLE_RATE * 3)
         var size = 0
+        var noiseSum = 0f
+        var noiseChunks = 0
+        var startThreshold = MIN_START_RMS
+        var voiceStarted = false
+        var voiceStartedAt = 0L
+        var consecutiveVoice = 0
+        var voiceStartIndex = -1
+        var voiceSamples = 0
         val start = System.nanoTime()
         var lastVoiceAt = start
+
         while (active) {
-            val read = rec.read(chunk, 0, chunk.size)
+            val read = try {
+                rec.read(chunk, 0, chunk.size)
+            } catch (e: Exception) {
+                break
+            }
             if (read <= 0) break
             if (size + read > data.size) data = data.copyOf(data.size * 2)
             System.arraycopy(chunk, 0, data, size, read)
             size += read
             val now = System.nanoTime()
-            if (rms(chunk, read) > VOICE_RMS) lastVoiceAt = now
+            val level = rms(chunk, read)
             val elapsed = (now - start) / 1_000_000L
-            if (elapsed >= MAX_RECORD_MS) break
-            if (elapsed > 500L && (now - lastVoiceAt) / 1_000_000L > 650L &&
-                size > SAMPLE_RATE / 2
-            ) break
+
+            if (!voiceStarted) {
+                if (noiseChunks < 2) {
+                    // 前 100ms 测量底噪，避免把环境噪声误判为开口
+                    noiseSum += level
+                    noiseChunks++
+                    startThreshold = maxOf(MIN_START_RMS, (noiseSum / noiseChunks) * 3.6f)
+                } else {
+                    startThreshold = maxOf(startThreshold, (noiseSum / noiseChunks) * 3.6f)
+                    if (level > startThreshold) {
+                        consecutiveVoice++
+                        if (consecutiveVoice >= 2) {
+                            voiceStarted = true
+                            voiceStartedAt = now
+                            _hearingVoice.value = true
+                            // 保留开口前约 120ms 作为起音预卷，去掉更早的空白底噪
+                            voiceStartIndex = maxOf(0, size - read - SAMPLE_RATE / 8)
+                            voiceSamples = maxOf(0, size - voiceStartIndex)
+                            lastVoiceAt = now
+                        }
+                    } else {
+                        consecutiveVoice = 0
+                    }
+                }
+                if (elapsed >= MAX_WAIT_VOICE_MS) break
+            } else {
+                if (level > KEEP_VOICE_RMS) {
+                    lastVoiceAt = now
+                    voiceSamples += read
+                }
+                if ((now - lastVoiceAt) / 1_000_000L > SILENCE_TAIL_MS) break
+                if ((now - voiceStartedAt) / 1_000_000L >= MAX_SPEECH_MS) break
+            }
         }
-        return if (size >= SAMPLE_RATE / 4) data.copyOf(size) else null
+        _hearingVoice.value = false
+        val voiceMs = voiceSamples * 1000L / SAMPLE_RATE
+        if (!voiceStarted || voiceStartIndex < 0 || voiceMs < MIN_VOICE_MS) return null
+        return data.copyOfRange(voiceStartIndex, size)
     }
 
     fun stop() {
         active = false
+        _hearingVoice.value = false
         record?.runCatching {
             stop()
             release()
@@ -124,10 +188,17 @@ object PronunciationCoach {
         pcm: ShortArray,
         sampleRate: Int = SAMPLE_RATE
     ): PronunciationAssessment? = withContext(Dispatchers.Default) {
+        // 有效性闸门：没开口或只是环境底噪时直接不评分，避免「没读就出分」
+        if (pcm.size < sampleRate / 5) return@withContext null
+        val peakShort = pcm.maxOfOrNull { abs(it.toInt()) } ?: 0
+        if (peakShort < 900) return@withContext null
+
         val userPcm = FloatArray(pcm.size) { pcm[it] / 32768f }
         val userDurationMs = userPcm.size * 1000L / sampleRate
         val userFrames = frames(resample(userPcm, sampleRate, SAMPLE_RATE))
         if (userFrames.isEmpty()) return@withContext null
+        val voicedRatio = userFrames.count { it.rms > KEEP_VOICE_RMS }.toFloat() / userFrames.size
+        if (voicedRatio < 0.12f) return@withContext null
 
         val refBytes = runCatching { BuiltInDictionary.audioBytes(context, word) }.getOrNull()
         val decoded = refBytes?.let { decodeAudio(it) }
@@ -406,7 +477,7 @@ object PronunciationCoach {
     private fun clarityScore(rms: FloatArray, pcm: FloatArray): Int {
         if (pcm.isEmpty()) return 0
         val peak = rms.maxOrNull() ?: 0f
-        val voicedRatio = rms.count { it > VOICE_RMS }.toFloat() / rms.size
+        val voicedRatio = rms.count { it > KEEP_VOICE_RMS }.toFloat() / rms.size
         var penalty = 0
         if (peak < 0.045f) penalty += 28
         else if (peak < 0.09f) penalty += 12

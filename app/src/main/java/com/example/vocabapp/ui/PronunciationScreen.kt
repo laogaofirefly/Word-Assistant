@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,7 +87,9 @@ import com.example.vocabapp.ui.theme.SmoothProgress
 import com.example.vocabapp.ui.theme.appear
 import com.example.vocabapp.ui.theme.glassEdge
 import com.example.vocabapp.ui.theme.pressClickable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class PracticeSource(
     val id: String,
@@ -110,6 +113,7 @@ fun PronunciationScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val recorder = remember { VoiceRecorder() }
+    val hearingVoice by recorder.hearingVoice.collectAsState()
     DisposableEffect(Unit) { onDispose { recorder.stop() } }
 
     val sources = remember(decks, groups) {
@@ -199,11 +203,11 @@ fun PronunciationScreen(
         assessment = null
         recognitionResult = null
         scope.launch {
-            val pcm = recorder.recordUntilSilence()
+            val pcm = withContext(Dispatchers.IO) { recorder.recordUntilSilence() }
             recorder.stop()
             recording = false
             if (pcm == null) {
-                snackbarHostState.showSnackbar("没有检测到声音，请靠近麦克风读出单词")
+                snackbarHostState.showSnackbar("没有检测到你开口朗读，请靠近麦克风读出「${target.word}」")
                 return@launch
             }
             evaluating = true
@@ -211,7 +215,7 @@ fun PronunciationScreen(
             evaluating = false
             assessment = result
             if (result == null) {
-                snackbarHostState.showSnackbar("录音分析失败，请重试")
+                snackbarHostState.showSnackbar("没有听清有效发音，请靠近麦克风再读一次")
             }
         }
     }
@@ -398,7 +402,7 @@ fun PronunciationScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "点击麦克风朗读单词，自动对比节奏、语速与清晰度",
+                        "点击麦克风后读出单词，检测到真实发音才会评分",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth()
@@ -438,6 +442,7 @@ fun PronunciationScreen(
                     Text(
                         when {
                             evaluating -> "正在分析发音…"
+                            recording && !hearingVoice -> "等待开口 · 请读出「${word.word}」"
                             recording -> "正在听你的发音 · 点击结束"
                             else -> "点击开始跟读"
                         },
