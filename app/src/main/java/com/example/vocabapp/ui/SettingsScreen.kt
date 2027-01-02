@@ -1,7 +1,10 @@
 package com.example.vocabapp.ui
 
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -31,6 +36,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
@@ -58,7 +64,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -118,6 +126,19 @@ fun SettingsScreen(
     padding: PaddingValues
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val repoUrl = "https://github.com/laogaofirefly/Word-Assistant"
+    fun copyRepo() {
+        clipboardManager.setText(AnnotatedString(repoUrl))
+        Toast.makeText(context, "已复制仓库地址", Toast.LENGTH_SHORT).show()
+    }
+    fun openRepo() {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)))
+        }.onFailure {
+            Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
+        }
+    }
     val pushTime = "%02d:%02d".format(pushSettings.hour, pushSettings.minute)
     val imageThumb = remember(settings.backgroundImagePath) {
         settings.backgroundImagePath?.let { path ->
@@ -564,12 +585,53 @@ fun SettingsScreen(
             )
         }
 
-        Text(
-            "流萤单词 Firefly v${BuildConfig.VERSION_NAME}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-        )
+        SettingsSection(icon = Icons.Default.Code, title = "关于与项目", order = 10) {
+            Text(
+                "流萤单词 Firefly v${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressClickable(onClick = { openRepo() })
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.Code,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "github.com/laogaofirefly/Word-Assistant",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = { copyRepo() }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = "复制仓库地址",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                IconButton(onClick = { openRepo() }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Default.OpenInNew,
+                        contentDescription = "打开仓库",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
     }
 
     renameTarget?.let { target ->
