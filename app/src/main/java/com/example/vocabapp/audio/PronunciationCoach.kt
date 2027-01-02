@@ -8,13 +8,15 @@ import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaRecorder
-import com.example.vocabapp.data.BuiltInDictionary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.nio.ByteOrder
 import java.util.Arrays
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -194,12 +196,14 @@ class VoiceRecorder {
 }
 
 /**
- * 离线读音纠错：将录音与内置标准发音解码为 PCM，提取音量包络 / 过零率 / 高频亮度，
+ * 离线读音纠错：将录音与系统 TTS 合成的标准发音参考解码为 PCM，提取音量包络 / 过零率 / 高频亮度，
  * 用动态时间规整（DTW）对齐后给出节奏匹配、语速、清晰度评分及具体纠错提示。
+ * 参考音由设备 TextToSpeech 实时合成并缓存，不再随包内置 44MB 音频。
  * 录音只在内存中即时分析，评测结束后立即丢弃：不写文件、不缓存、不上传，也不写入学习进度；
  * 纯声学对比用于纠正语速、重音节奏与吞音，音素级辨词可配合系统语音识别核对。
  */
 object PronunciationCoach {
+    private val referenceCache = ConcurrentHashMap<String, DecodedAudio>()
 
     suspend fun evaluate(
         context: Context,
@@ -223,8 +227,7 @@ object PronunciationCoach {
         if (voicedRatio < 0.12f) return@withContext null
         val userMfcc = normalizeMfcc(mfcc(userActive))
 
-        val refBytes = runCatching { BuiltInDictionary.audioBytes(context, word) }.getOrNull()
-        val decoded = refBytes?.let { decodeAudio(it) }
+        val decoded = runCatching { loadReferenceAudio(context, word) }.getOrNull()
         val refActive = decoded?.let { trimSilence(resample(it.pcm, it.sampleRate, SAMPLE_RATE)) }
         val refFrames = refActive?.let { frames(it) }
         val refMfcc = refActive?.let { normalizeMfcc(mfcc(it)) }
@@ -354,8 +357,100 @@ object PronunciationCoach {
     private data class DecodedAudio(val pcm: FloatArray, val sampleRate: Int)
     private data class Frame(val rms: Float, val zcr: Float, val brightness: Float)
 
-    /** 使用 MediaExtractor + MediaCodec 将内置 MP3 解码为单声道 16kHz 浮点 PCM */
-    private fun decodeAudio(bytes: ByteArray): DecodedAudio? {
+    /** 取系统 TTS 合成的参考发音（内存缓存，最多 64 个词），失败返回 null */
+    private suspend fun loadReferenceAudio(context: Context, word: String): DecodedAudio? {
+        val text = word.trim()
+        val key = text.lowercase(Locale.US)
+        if (key.isEmpty()) return null
+        referenceCache[key]?.let { return it }
+        val file = File(context.cacheDir, "tts_ref_${key.hashCode()}.wav")
+        val ok = runCatching { TtsSpeaker.synthesizeToFile(context, text, 1f, file) }
+            .getOrDefault(false)
+        val bytes = if (ok && file.exists() && file.length() > 0) {
+            runCatching { file.readBytes() }.getOrNull()
+        } else {
+            null
+        }
+        runCatching { file.delete() }
+        val decoded = bytes?.let { decodeAudio(it) } ?: return null
+        if (referenceCache.size >= 64) referenceCache.clear()
+        referenceCache[key] = decoded
+        return decoded
+    }
+
+    /** 解码音频字节：优先按 WAV(PCM) 解析（系统 TTS 合成输出），否则交给 MediaExtractor 解码 */
+    private fun decodeAudio(bytes: ByteArray): DecodedAudio? =
+        decodeWav(bytes) ?: decodeCompressedAudio(bytes)
+
+    /** 解析标准 RIFF/WAVE PCM（8/16 bit）为单声道浮点 PCM */
+    private fun decodeWav(bytes: ByteArray): DecodedAudio? {
+        if (bytes.size < 44) return null
+        if (bytes[0] != 'R'.code.toByte() || bytes[1] != 'I'.code.toByte() ||
+            bytes[2] != 'F'.code.toByte() || bytes[3] != 'F'.code.toByte() ||
+            bytes[8] != 'W'.code.toByte() || bytes[9] != 'A'.code.toByte() ||
+            bytes[10] != 'V'.code.toByte() || bytes[11] != 'E'.code.toByte()
+        ) return null
+        fun le16(p: Int): Int = (bytes[p].toInt() and 0xFF) or ((bytes[p + 1].toInt() and 0xFF) shl 8)
+        fun le32(p: Int): Int = (bytes[p].toInt() and 0xFF) or
+            ((bytes[p + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[p + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[p + 3].toInt() and 0xFF) shl 24)
+
+        var pos = 12
+        var audioFormat = 0
+        var channels = 0
+        var sampleRate = 0
+        var bitsPerSample = 0
+        var dataOffset = -1
+        var dataSize = 0
+        while (pos + 8 <= bytes.size) {
+            val chunk = String(bytes, pos, 4, Charsets.US_ASCII)
+            val chunkSize = le32(pos + 4)
+            val body = pos + 8
+            if (chunkSize < 0) return null
+            when (chunk) {
+                "fmt " -> if (body + 16 <= bytes.size) {
+                    audioFormat = le16(body)
+                    channels = le16(body + 2)
+                    sampleRate = le32(body + 4)
+                    bitsPerSample = le16(body + 14)
+                }
+                "data" -> {
+                    dataOffset = body
+                    dataSize = minOf(chunkSize, bytes.size - body)
+                    if (dataSize > 0) break
+                }
+            }
+            pos = body + chunkSize + (chunkSize and 1)
+        }
+        if (audioFormat != 1 || channels <= 0 || sampleRate <= 0 ||
+            bitsPerSample != 8 && bitsPerSample != 16 || dataOffset < 0 || dataSize <= 0
+        ) return null
+        val bytesPerSample = bitsPerSample / 8
+        val frameSize = bytesPerSample * channels
+        val frameCount = dataSize / frameSize
+        if (frameCount <= 0) return null
+        val pcm = FloatArray(frameCount)
+        for (i in 0 until frameCount) {
+            val base = dataOffset + i * frameSize
+            var sum = 0f
+            for (c in 0 until channels) {
+                val p = base + c * bytesPerSample
+                val v = if (bitsPerSample == 16) {
+                    val raw = (bytes[p].toInt() and 0xFF) or (bytes[p + 1].toInt() shl 8)
+                    raw.toShort().toFloat() / 32768f
+                } else {
+                    ((bytes[p].toInt() and 0xFF) - 128).toFloat() / 128f
+                }
+                sum += v
+            }
+            pcm[i] = sum / channels
+        }
+        return DecodedAudio(pcm, sampleRate)
+    }
+
+    /** 使用 MediaExtractor + MediaCodec 将 MP3/其他压缩音频解码为单声道浮点 PCM */
+    private fun decodeCompressedAudio(bytes: ByteArray): DecodedAudio? {
         val extractor = MediaExtractor()
         return try {
             extractor.setDataSource(object : MediaDataSource() {
