@@ -123,6 +123,12 @@ fun DeckEditorScreen(
         }
     }
     val allVisibleSelected = filtered.isNotEmpty() && filtered.all { it.wordKey() in selected }
+    val visibleKeys = remember(filtered) { filtered.map { it.wordKey() }.toSet() }
+
+    // 搜索或切换筛选后，取消当前列表外词条的勾选，避免误删看不到但曾勾选的单词
+    LaunchedEffect(visibleKeys) {
+        selected = selected.intersect(visibleKeys)
+    }
 
     fun applyWord(target: EditorTarget) {
         val wordText = target.draft.word.trim()
@@ -493,6 +499,17 @@ private fun WordEditorScreen(
     var imagePath by remember { mutableStateOf(target.draft.imagePath) }
     var audioPath by remember { mutableStateOf(target.draft.audioPath) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val hasChanges = word != target.draft.word ||
+        meaning != target.draft.meaning ||
+        phonetic != target.draft.phonetic.orEmpty() ||
+        example != target.draft.example.orEmpty() ||
+        important != target.draft.isImportant ||
+        imagePath != target.draft.imagePath ||
+        audioPath != target.draft.audioPath
+    BackHandler(enabled = hasChanges && !showDeleteConfirm && !showDiscardConfirm) {
+        showDiscardConfirm = true
+    }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val wordFocus = remember { FocusRequester() }
@@ -523,7 +540,9 @@ private fun WordEditorScreen(
             AppTopBar(
                 title = if (target.originalKey == null) "添加单词" else "编辑单词",
                 subtitle = target.originalKey,
-                onBack = onBack
+                onBack = {
+                    if (hasChanges) showDiscardConfirm = true else onBack()
+                }
             )
         },
         bottomBar = {
@@ -681,6 +700,20 @@ private fun WordEditorScreen(
             }
             Spacer(Modifier.height(8.dp))
         }
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text("放弃修改？") },
+            text = { Text("当前单词的改动尚未保存，返回将丢失这些改动。") },
+            confirmButton = {
+                TextButton(onClick = { showDiscardConfirm = false; onBack() }) {
+                    Text("放弃", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showDiscardConfirm = false }) { Text("继续编辑") } }
+        )
     }
 
     if (showDeleteConfirm) {

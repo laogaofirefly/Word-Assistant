@@ -1090,7 +1090,7 @@ private fun EmptyDecksState(padding: PaddingValues) {
         Text("还没有词库", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "支持 CSV / TSV / TXT / JSON / Markdown / HTML / XML / Excel(.xlsx)，点击右上角「上传词库」导入并保存在本机。",
+            "支持 CSV / TSV / TXT / JSON / Markdown / HTML / XML / Excel(.xlsx) 导入，也可点右上角「创建词库」用图片识别单词或手动录入。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -1184,6 +1184,7 @@ private fun DeckDetailScreen(
     onBack: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var showExportDialog by remember { mutableStateOf(false) }
     val filtered = remember(deck, query) {
         if (query.isBlank()) {
             deck.words
@@ -1205,7 +1206,7 @@ private fun DeckDetailScreen(
                         }
                     }
                     if (onExport != null) {
-                        IconButton(onClick = { onExport(DeckExportFormat.JSON, true) }) {
+                        IconButton(onClick = { showExportDialog = true }) {
                             Icon(Icons.Default.FileDownload, contentDescription = "导出词库")
                         }
                     }
@@ -1262,6 +1263,16 @@ private fun DeckDetailScreen(
             }
         }
     }
+    if (showExportDialog && onExport != null) {
+        ExportDeckDialog(
+            deckName = deck.name,
+            onDismiss = { showExportDialog = false },
+            onExport = { format, embed ->
+                showExportDialog = false
+                onExport(format, embed)
+            }
+        )
+    }
 }
 
 @Composable
@@ -1274,7 +1285,7 @@ private fun WordRow(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .pressClickable { if (word.hasAudio) onPlayAudio(word.word) }
+            .pressClickable(enabled = word.hasAudio) { onPlayAudio(word.word) }
             .glassEdge(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)

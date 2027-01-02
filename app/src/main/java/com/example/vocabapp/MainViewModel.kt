@@ -431,6 +431,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 保存（新建或编辑）用户词库；内置词库只读会被 repository 拒绝 */
     fun saveDeck(deck: Deck, toast: String? = null) = viewModelScope.launch {
+        // 先乐观更新内存列表，保证连续快速编辑都基于最新数据，避免异步写盘造成旧快照覆盖
+        if (!deck.isBuiltIn && !deck.id.startsWith(BuiltInDictionary.BUILTIN_ID_PREFIX)) {
+            val optimistic = deck.copy(
+                name = deck.name.trim().ifBlank { "未命名词库" },
+                words = deck.words.filter { it.word.isNotBlank() }
+            )
+            decks.value = decks.value.map { if (it.id == optimistic.id) optimistic else it }
+        }
         applyDecks(repository.saveDeck(deck))
         if (toast != null) message.value = toast
     }
@@ -449,6 +457,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             message.value = "请输入词库名称"
             return@launch
         }
+        decks.value = decks.value.map { if (it.id == id) it.copy(name = trimmed) else it }
         applyDecks(repository.renameDeck(id, trimmed))
         message.value = "词库已重命名为「$trimmed」"
     }

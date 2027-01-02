@@ -103,7 +103,23 @@ private sealed interface CreateRoute {
     data object OcrReview : CreateRoute
 }
 
-/** 软件内创建词库总入口：常规输入 与 快速创建（图片识别 / 键盘快速录入） */
+private data class RegularDraft(
+    val word: String = "",
+    val meaning: String = "",
+    val phonetic: String = "",
+    val example: String = "",
+    val audioPath: String? = null,
+    val showAdvanced: Boolean = false
+)
+
+private data class FastDraft(
+    val word: String = "",
+    val meaning: String = "",
+    val phase: FastPhase = FastPhase.WORD,
+    val lastEnter: Long = 0L
+)
+
+/** 软件内创建词库总入口：图片识别 / 常规输入 / 键盘快速录入 */
 @Composable
 fun DeckCreateScreen(
     onSaveDeck: (String, List<Word>) -> Unit,
@@ -113,6 +129,8 @@ fun DeckCreateScreen(
 ) {
     var route by remember { mutableStateOf<CreateRoute>(CreateRoute.Choose) }
     var words by remember { mutableStateOf(emptyList<Word>()) }
+    var regularDraft by remember { mutableStateOf(RegularDraft()) }
+    var fastDraft by remember { mutableStateOf(FastDraft()) }
     var ocrLoading by remember { mutableStateOf(false) }
     var ocrError by remember { mutableStateOf<String?>(null) }
     var pendingSaveWords by remember { mutableStateOf<List<Word>?>(null) }
@@ -126,11 +144,16 @@ fun DeckCreateScreen(
             ocrLoading = true
             ocrError = null
             scope.launch {
-                val result = ImageWordRecognizer.recognize(context, uri)
-                words = result
+                val result = runCatching { ImageWordRecognizer.recognize(context, uri) }.getOrDefault(emptyList())
                 ocrLoading = false
-                ocrError = if (result.isEmpty()) "未能从图片中识别出词条，请更换清晰图片或手动录入" else null
-                if (result.isNotEmpty()) route = CreateRoute.OcrReview
+                if (result.isNotEmpty()) {
+                    words = result
+                    ocrError = null
+                    route = CreateRoute.OcrReview
+                } else {
+                    ocrError = "未能从图片中识别出词条，请更换清晰图片或使用常规输入"
+                    if (route != CreateRoute.OcrReview) route = CreateRoute.Choose
+                }
             }
         }
     }
@@ -169,7 +192,7 @@ fun DeckCreateScreen(
         ocrPicker.launch(arrayOf("image/*"))
     }
 
-    BackHandler { handleBack() }
+    BackHandler(enabled = pendingSaveWords == null && !showDiscardConfirm && !ocrLoading) { handleBack() }
 
     when (route) {
         CreateRoute.Choose -> CreateMethodChooseScreen(
@@ -179,9 +202,13 @@ fun DeckCreateScreen(
             onPickImage = ::startImageOcr,
             onPasteText = { text ->
                 val parsed = ImageWordRecognizer.parseWords(text)
-                words = parsed
-                ocrError = if (parsed.isEmpty()) "没有识别到有效词条" else null
-                if (parsed.isNotEmpty()) route = CreateRoute.OcrReview
+                if (parsed.isEmpty()) {
+                    ocrError = "没有识别到有效词条"
+                } else {
+                    words = dedupeWords(words + parsed)
+                    ocrError = null
+                    route = CreateRoute.OcrReview
+                }
             },
             onRegular = { route = CreateRoute.Regular },
             onFastType = { route = CreateRoute.FastType },
@@ -189,6 +216,8 @@ fun DeckCreateScreen(
         )
 
         CreateRoute.Regular -> RegularCreateScreen(
+            draft = regularDraft,
+            onDraftChange = { regularDraft = it },
             words = words,
             onWordsChange = { words = it },
             onSaveAudio = onSaveAudio,
@@ -198,6 +227,8 @@ fun DeckCreateScreen(
         )
 
         CreateRoute.FastType -> FastTypeCreateScreen(
+            draft = fastDraft,
+            onDraftChange = { fastDraft = it },
             words = words,
             onWordsChange = { words = it },
             onCreate = ::requestSave,
@@ -206,11 +237,28 @@ fun DeckCreateScreen(
 
         CreateRoute.OcrReview -> OcrReviewScreen(
             words = words,
+            ocrError = ocrError,
             onWordsChange = { words = it },
             onRedo = ::startImageOcr,
             onCreate = ::requestSave,
             onBack = { route = CreateRoute.Choose }
         )
+    }
+
+    val confirmSave = {
+        val finalName = saveName.trim().ifBlank { defaultDeckName() }
+        pendingSaveWords?.let { list ->
+            pendingSaveWords = null
+            regularDraft = RegularDraft()
+            fastDraft = FastDraft()
+            ocrError = null
+            onSaveDeck(finalName, list)
+            onBack()
+        }
+    }
+    val nameFocus = remember { FocusRequester() }
+    LaunchedEffect(pendingSaveWords) {
+        if (pendingSaveWords != null) nameFocus.requestFocus()
     }
 
     pendingSaveWords?.let { list ->
@@ -230,18 +278,13 @@ fun DeckCreateScreen(
                         onValueChange = { saveName = it.take(60) },
                         label = { Text("词库名称") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { confirmSave() }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(nameFocus)
                     )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val finalName = saveName.trim().ifBlank { defaultDeckName() }
-                    pendingSaveWords = null
-                    onSaveDeck(finalName, list)
-                    onBack()
-                }) { Text("保存") }
-            },
+            confirmButton = { TextButton(onClick = { confirmSave() }) { Text("保存") } },
             dismissButton = { TextButton(onClick = { pendingSaveWords = null }) { Text("继续编辑") } }
         )
     }
@@ -255,6 +298,9 @@ fun DeckCreateScreen(
                 TextButton(onClick = {
                     showDiscardConfirm = false
                     words = emptyList()
+                    regularDraft = RegularDraft()
+                    fastDraft = FastDraft()
+                    ocrError = null
                     onBack()
                 }) { Text("放弃", color = MaterialTheme.colorScheme.error) }
             },
@@ -375,7 +421,7 @@ private fun CreateMethodChooseScreen(
                     onClick = { onPasteText(pasted) },
                     enabled = pasted.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("解析为词条") }
+                ) { Text(if (pendingWordCount > 0) "解析并追加词条" else "解析为词条") }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -430,6 +476,8 @@ private fun CreateModeCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RegularCreateScreen(
+    draft: RegularDraft,
+    onDraftChange: (RegularDraft) -> Unit,
     words: List<Word>,
     onWordsChange: (List<Word>) -> Unit,
     onSaveAudio: suspend (Uri) -> String?,
@@ -437,12 +485,12 @@ private fun RegularCreateScreen(
     onCreate: (List<Word>) -> Unit,
     onBack: () -> Unit
 ) {
-    var word by remember { mutableStateOf("") }
-    var meaning by remember { mutableStateOf("") }
-    var phonetic by remember { mutableStateOf("") }
-    var example by remember { mutableStateOf("") }
-    var audioPath by remember { mutableStateOf<String?>(null) }
-    var showAdvanced by remember { mutableStateOf(false) }
+    val word = draft.word
+    val meaning = draft.meaning
+    val phonetic = draft.phonetic
+    val example = draft.example
+    val audioPath = draft.audioPath
+    val showAdvanced = draft.showAdvanced
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val wordFocus = remember { FocusRequester() }
@@ -454,7 +502,9 @@ private fun RegularCreateScreen(
     }
 
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) scope.launch { audioPath = onSaveAudio(uri) ?: audioPath }
+        if (uri != null) scope.launch {
+            onDraftChange(draft.copy(audioPath = onSaveAudio(uri) ?: draft.audioPath))
+        }
     }
 
     fun appendCurrent(): List<Word> {
@@ -475,11 +525,7 @@ private fun RegularCreateScreen(
             words + next
         }
         onWordsChange(updated)
-        word = ""
-        meaning = ""
-        phonetic = ""
-        example = ""
-        audioPath = null
+        onDraftChange(RegularDraft())
         wordFocus.requestFocus()
         showSoftKeyboard(view)
         return updated
@@ -533,7 +579,7 @@ private fun RegularCreateScreen(
         ) {
             OutlinedTextField(
                 value = word,
-                onValueChange = { word = it },
+                onValueChange = { onDraftChange(draft.copy(word = it)) },
                 label = { Text("单词") },
                 placeholder = { Text("输入英文单词") },
                 singleLine = true,
@@ -543,7 +589,7 @@ private fun RegularCreateScreen(
             )
             OutlinedTextField(
                 value = meaning,
-                onValueChange = { meaning = it },
+                onValueChange = { onDraftChange(draft.copy(meaning = it)) },
                 label = { Text("释义") },
                 placeholder = { Text("输入中文释义") },
                 singleLine = true,
@@ -562,26 +608,26 @@ private fun RegularCreateScreen(
                     IconButton(onClick = { onPlayAudio(word, audioPath) }) {
                         Icon(Icons.Default.PlayArrow, contentDescription = "试听")
                     }
-                    TextButton(onClick = { audioPath = null }) {
+                    TextButton(onClick = { onDraftChange(draft.copy(audioPath = null)) }) {
                         Text("移除", color = MaterialTheme.colorScheme.error)
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                TextButton(onClick = { onDraftChange(draft.copy(showAdvanced = !showAdvanced)) }) {
                     Text(if (showAdvanced) "收起更多" else "音标 / 例句")
                 }
             }
             if (showAdvanced) {
                 OutlinedTextField(
                     value = phonetic,
-                    onValueChange = { phonetic = it },
+                    onValueChange = { onDraftChange(draft.copy(phonetic = it)) },
                     label = { Text("音标（可选）") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = example,
-                    onValueChange = { example = it },
+                    onValueChange = { onDraftChange(draft.copy(example = it)) },
                     label = { Text("例句（可选）") },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -617,38 +663,37 @@ private fun RegularCreateScreen(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun FastTypeCreateScreen(
+    draft: FastDraft,
+    onDraftChange: (FastDraft) -> Unit,
     words: List<Word>,
     onWordsChange: (List<Word>) -> Unit,
     onCreate: (List<Word>) -> Unit,
     onBack: () -> Unit
 ) {
-    var word by remember { mutableStateOf("") }
-    var meaning by remember { mutableStateOf("") }
-    var phase by remember { mutableStateOf(FastPhase.WORD) }
-    var lastEnter by remember { mutableStateOf(0L) }
+    val word = draft.word
+    val meaning = draft.meaning
+    val phase = draft.phase
     val wordFocus = remember { FocusRequester() }
     val meaningFocus = remember { FocusRequester() }
     val view = LocalView.current
 
     LaunchedEffect(Unit) {
-        wordFocus.requestFocus()
+        if (phase == FastPhase.WORD) wordFocus.requestFocus() else meaningFocus.requestFocus()
         showSoftKeyboard(view)
     }
 
     fun submitWord() {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastEnter < 140L) return
-        lastEnter = now
+        if (now - draft.lastEnter < 140L) return
+        onDraftChange(draft.copy(lastEnter = now, phase = FastPhase.MEANING))
         if (word.isBlank()) return
-        phase = FastPhase.MEANING
         meaningFocus.requestFocus()
         showSoftKeyboard(view)
     }
 
     fun submitMeaning() {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastEnter < 140L) return
-        lastEnter = now
+        if (now - draft.lastEnter < 140L) return
         val w = word.trim()
         val m = meaning.trim()
         if (w.isEmpty() || m.isEmpty()) return
@@ -659,9 +704,7 @@ private fun FastTypeCreateScreen(
             words + entry
         }
         onWordsChange(updated)
-        word = ""
-        meaning = ""
-        phase = FastPhase.WORD
+        onDraftChange(FastDraft(lastEnter = now))
         wordFocus.requestFocus()
         showSoftKeyboard(view)
     }
@@ -706,7 +749,7 @@ private fun FastTypeCreateScreen(
                     )
                     OutlinedTextField(
                         value = word,
-                        onValueChange = { word = it },
+                        onValueChange = { onDraftChange(draft.copy(word = it)) },
                         label = { Text("单词") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -722,7 +765,7 @@ private fun FastTypeCreateScreen(
                     )
                     OutlinedTextField(
                         value = meaning,
-                        onValueChange = { meaning = it },
+                        onValueChange = { onDraftChange(draft.copy(meaning = it)) },
                         label = { Text("释义") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -782,6 +825,7 @@ private enum class FastPhase { WORD, MEANING }
 @Composable
 private fun OcrReviewScreen(
     words: List<Word>,
+    ocrError: String?,
     onWordsChange: (List<Word>) -> Unit,
     onRedo: () -> Unit,
     onCreate: (List<Word>) -> Unit,
@@ -829,6 +873,14 @@ private fun OcrReviewScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
+            if (ocrError != null) {
+                Text(
+                    ocrError,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                )
+            }
             TextButton(onClick = onRedo, modifier = Modifier.padding(horizontal = 12.dp)) {
                 Text("重新选择图片识别")
             }
