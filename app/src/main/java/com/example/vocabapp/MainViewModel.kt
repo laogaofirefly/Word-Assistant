@@ -246,6 +246,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Activity 回到前台时恢复背景音乐 */
     fun onAppForeground() = BackgroundMusicPlayer.resumeFromBackground()
 
+    fun setPronunciationStrictness(value: Int) {
+        val next = value.coerceIn(0, 2)
+        if (appSettings.value.pronunciationStrictness == next) return
+        saveAppSettings(appSettings.value.copy(pronunciationStrictness = next))
+    }
+
     private fun saveAppSettings(settings: AppSettings) = viewModelScope.launch {
         appPrefsRepository.save(settings)
         appSettings.value = settings

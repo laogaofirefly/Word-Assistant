@@ -28,13 +28,29 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** 评分严格度：0 宽松 / 1 标准 / 2 严格 */
+enum class PronunciationStrictness(val label: String, val toneCenter: Double, val rhythmCenter: Double, val passLine: Int) {
+    LENIENT("宽松", 1.02, 0.70, 48),
+    STANDARD("标准", 0.85, 0.55, 55),
+    STRICT("严格", 0.68, 0.42, 62);
+
+    companion object {
+        fun of(value: Int): PronunciationStrictness = entries.getOrNull(value) ?: STANDARD
+    }
+}
+
 /** 一次跟读评测的分项与纠错建议 */
 data class PronunciationAssessment(
     val score: Int,
     val grade: String,
     val matchScore: Int,
+    val toneScore: Int,
+    val rhythmScore: Int,
     val paceScore: Int,
     val clarityScore: Int,
+    val passLine: Int,
+    val passed: Boolean,
+    val worstSegment: Int,
     val userDurationMs: Long,
     val refDurationMs: Long,
     val userSyllables: Int,
@@ -192,7 +208,8 @@ object PronunciationCoach {
         context: Context,
         word: String,
         pcm: ShortArray,
-        sampleRate: Int = SAMPLE_RATE
+        sampleRate: Int = SAMPLE_RATE,
+        strictness: PronunciationStrictness = PronunciationStrictness.STANDARD
     ): PronunciationAssessment? = withContext(Dispatchers.Default) {
         // 有效性闸门：没开口或只是环境底噪时直接不评分，避免「没读就出分」
         if (pcm.size < sampleRate / 5) return@withContext null
@@ -201,81 +218,114 @@ object PronunciationCoach {
 
         val userPcm = FloatArray(pcm.size) { pcm[it] / 32768f }
         val userDurationMs = userPcm.size * 1000L / sampleRate
-        val user16k = resample(userPcm, sampleRate, SAMPLE_RATE)
-        val userFrames = frames(user16k)
+        // 裁掉首尾静音：避免空白帧污染 MFCC 均值方差和 DTW 对齐
+        val userActive = trimSilence(resample(userPcm, sampleRate, SAMPLE_RATE))
+        val activeDurationMs = userActive.size * 1000L / SAMPLE_RATE
+        val userFrames = frames(userActive)
         if (userFrames.isEmpty()) return@withContext null
         val voicedRatio = userFrames.count { it.rms > KEEP_VOICE_RMS }.toFloat() / userFrames.size
         if (voicedRatio < 0.12f) return@withContext null
-        val userMfcc = normalizeMfcc(mfcc(user16k))
+        val userMfcc = normalizeMfcc(mfcc(userActive))
 
         val refBytes = runCatching { BuiltInDictionary.audioBytes(context, word) }.getOrNull()
         val decoded = refBytes?.let { decodeAudio(it) }
-        val ref16k = decoded?.let { resample(it.pcm, it.sampleRate, SAMPLE_RATE) }
-        val refFrames = ref16k?.let { frames(it) }
-        val refMfcc = ref16k?.let { normalizeMfcc(mfcc(it)) }
+        val refActive = decoded?.let { trimSilence(resample(it.pcm, it.sampleRate, SAMPLE_RATE)) }
+        val refFrames = refActive?.let { frames(it) }
+        val refMfcc = refActive?.let { normalizeMfcc(mfcc(it)) }
 
         val userRms = FloatArray(userFrames.size) { userFrames[it].rms }
         val userSyllables = syllablePeaks(userRms)
-        val clarity = clarityScore(userRms, userPcm)
+        val clarity = clarityScore(userRms, userActive)
         val tips = mutableListOf<String>()
 
         val matchScore: Int
+        val toneScore: Int
+        val rhythmScore: Int
         val paceScore: Int
         val refDurationMs: Long
         val refSyllables: Int
+        var worstSegment = -1
 
-        if (refFrames != null && decoded != null && refMfcc != null && refMfcc.isNotEmpty() && userMfcc.isNotEmpty()) {
-            refDurationMs = decoded.pcm.size * 1000L / decoded.sampleRate
+        if (refActive != null && refFrames != null && refMfcc != null &&
+            refMfcc.isNotEmpty() && userMfcc.isNotEmpty()
+        ) {
+            refDurationMs = refActive.size * 1000L / SAMPLE_RATE
             refSyllables = syllablePeaks(FloatArray(refFrames.size) { refFrames[it].rms })
-            val ratio = userDurationMs.toDouble() / refDurationMs.coerceAtLeast(1L)
+            val ratio = activeDurationMs.toDouble() / refDurationMs.coerceAtLeast(1L)
             paceScore = (100 - abs(ln(ratio.coerceIn(0.2, 5.0))) * 110).roundToInt().coerceIn(0, 100)
-            // 包络节奏 + MFCC 音色/共振峰双路 DTW：乱读或说别的词会显著拉大音色距离
+
             val envelopeDist = dtwDistance(normalize(userFrames), normalize(refFrames))
             val mfccDist = dtwDistance(userMfcc, refMfcc)
-            val combined = mfccDist * 0.72 + envelopeDist * 0.28
-            matchScore = (120 - combined * 85).roundToInt().coerceIn(0, 100)
+            val segment = dtwAlignment(userMfcc, refMfcc)
+            worstSegment = segment.worstSegment
+
+            // 距离→分数用 S 形曲线：接近标准音时宽松、明显偏离时快速衰减，避免线性分数虚高
+            toneScore = sigmoidScore(mfccDist, strictness.toneCenter, 4.2)
+            rhythmScore = sigmoidScore(envelopeDist, strictness.rhythmCenter, 5.0)
+            var combined = (toneScore * 0.65 + rhythmScore * 0.35).roundToInt().coerceIn(0, 100)
+            // 分段一票否决：词首/词中/词尾任何一段严重不符时压到通过线以下
+            if (segment.worstDistance > strictness.toneCenter * 1.45) {
+                combined = minOf(combined, strictness.passLine - 3)
+            }
+            matchScore = combined
 
             when {
-                matchScore < 55 -> tips += "读音与目标词差异明显，可能读错或不是这个单词，请点「核对是否读对」确认"
-                matchScore < 68 -> tips += "音色与节奏偏差较大，建议点「慢速」听一遍再逐音节跟读"
-                else -> tips += "音色与节奏较接近标准发音，可点「核对是否读对」做最终确认"
+                matchScore < strictness.passLine ->
+                    tips += "读音与目标词差异明显，可能不是「$word」，请点「核对是否读对」确认"
+                matchScore < strictness.passLine + 13 ->
+                    tips += "音色与节奏偏差较大，建议点「慢速」听一遍再逐音节跟读"
+                else ->
+                    tips += "音色与节奏较接近标准发音，可点「核对是否读对」做最终确认"
+            }
+            when (worstSegment) {
+                0 -> tips += "词首部分偏差最大，注意开头的辅音与元音"
+                1 -> tips += "词中部分偏差最大，注意中间的元音与重音位置"
+                2 -> tips += "词尾部分偏差最大，注意结尾辅音不要漏读或吞掉"
             }
             when {
                 ratio > 1.28 -> tips += "语速偏慢（比标准音长约 ${((ratio - 1) * 100).roundToInt()}%），试着更连贯地读出"
-                ratio < 0.76 -> tips += "语速偏快（比标准音短约 ${((1 - ratio) * 100).roundToInt()}%），注意读清每个音节与词尾"
+                ratio < 0.76 -> tips += "语速偏快（比标准音短约 ${((1 - ratio) * 100).roundToInt()}%），注意读清每个音节"
                 else -> tips += "语速与标准发音接近"
             }
             if (abs(userSyllables - refSyllables) >= 2) {
                 tips += "音节分段与标准音不符（约 $userSyllables 段 / 标准 $refSyllables 段），检查是否漏读"
             }
             val tailRatio = tailEnergyRatio(userRms)
-            if (tailRatio < 0.32f && userDurationMs > 500L) {
+            if (tailRatio < 0.32f && activeDurationMs > 500L) {
                 tips += "词尾音量明显减弱，注意不要把结尾吞掉"
             }
         } else {
             refDurationMs = 0L
             refSyllables = 0
+            toneScore = 0
+            rhythmScore = 0
             paceScore = 70
             matchScore = 0
             tips += "该词暂无内置标准发音，无法做音色比对，请点「核对是否读对」检查读音"
         }
 
-        val clarityLow = clarity < 68
-        if (clarityLow) tips += "声音偏小或环境杂音较多，靠近麦克风在安静处再试一次"
-        val score = (matchScore * 0.65 + paceScore * 0.15 + clarity * 0.20).roundToInt().coerceIn(0, 100)
+        if (clarity < 68) tips += "声音偏小或环境杂音较多，靠近麦克风在安静处再试一次"
+        // 总分构成：音色/节奏匹配 60% + 语速 15% + 清晰度 25%
+        val score = (matchScore * 0.60 + paceScore * 0.15 + clarity * 0.25).roundToInt().coerceIn(0, 100)
+        val passed = matchScore >= strictness.passLine && score >= strictness.passLine - 8
         val grade = when {
-            matchScore < 55 -> "读音不符"
-            score >= 85 -> "发音优秀"
-            score >= 72 -> "发音良好"
-            score >= 58 -> "继续加油"
-            else -> "需要纠正"
+            !passed -> "读音不符"
+            score >= 88 -> "发音优秀"
+            score >= 76 -> "发音良好"
+            score >= 64 -> "基本准确"
+            else -> "继续加油"
         }
         PronunciationAssessment(
             score = score,
             grade = grade,
             matchScore = matchScore,
+            toneScore = toneScore,
+            rhythmScore = rhythmScore,
             paceScore = paceScore,
             clarityScore = clarity,
+            passLine = strictness.passLine,
+            passed = passed,
+            worstSegment = worstSegment,
             userDurationMs = userDurationMs,
             refDurationMs = refDurationMs,
             userSyllables = userSyllables,
@@ -666,6 +716,98 @@ object PronunciationCoach {
             for (j in 0..m) prev[j] = curr[j]
         }
         return sqrt(prev[m] / (n + m))
+    }
+
+    private data class SegmentAlignment(val worstSegment: Int, val worstDistance: Double)
+
+    /** 通过 DTW 回溯路径把录音分为词首/词中/词尾三段，找出偏差最大的一段 */
+    private fun dtwAlignment(a: List<DoubleArray>, b: List<DoubleArray>): SegmentAlignment {
+        val n = a.size
+        val m = b.size
+        if (n < 6 || m == 0) return SegmentAlignment(-1, 0.0)
+        val dim = minOf(a[0].size, b[0].size)
+        val weight = 1.0 / dim.coerceAtLeast(1)
+        val prev = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
+        val curr = DoubleArray(m + 1) { Double.POSITIVE_INFINITY }
+        val back = Array(n + 1) { IntArray(m + 1) }
+        prev[0] = 0.0
+        for (i in 1..n) {
+            curr[0] = Double.POSITIVE_INFINITY
+            for (j in 1..m) {
+                val d = frameDistance(a[i - 1], b[j - 1], dim, weight)
+                val diag = prev[j - 1]
+                val up = prev[j]
+                val left = curr[j - 1]
+                val best = minOf(diag, up, left)
+                curr[j] = d + best
+                back[i][j] = when {
+                    best == diag -> 0
+                    best == up -> 1
+                    else -> 2
+                }
+            }
+            for (j in 0..m) prev[j] = curr[j]
+        }
+        val costs = DoubleArray(n)
+        var i = n
+        var j = m
+        while (i > 0 && j > 0) {
+            costs[i - 1] = sqrt(frameDistance(a[i - 1], b[j - 1], dim, weight))
+            when (back[i][j]) {
+                0 -> { i--; j-- }
+                1 -> i--
+                else -> j--
+            }
+        }
+        var worstSeg = 0
+        var worstAvg = 0.0
+        for (s in 0 until 3) {
+            val from = s * n / 3
+            val to = (s + 1) * n / 3
+            var sum = 0.0
+            for (idx in from until to) sum += costs[idx]
+            val avg = sum / maxOf(1, to - from)
+            if (avg > worstAvg) {
+                worstAvg = avg
+                worstSeg = s
+            }
+        }
+        return SegmentAlignment(worstSeg, worstAvg)
+    }
+
+    private fun frameDistance(a: DoubleArray, b: DoubleArray, dim: Int, weight: Double): Double {
+        var sum = 0.0
+        for (k in 0 until dim) {
+            val diff = a[k] - b[k]
+            sum += diff * diff
+        }
+        return sum * weight
+    }
+
+    /** S 形距离→分数映射：dist=center 时 50 分，明显小于 center 趋近 100，大于则快速下降 */
+    private fun sigmoidScore(dist: Double, center: Double, slope: Double): Int =
+        (100.0 / (1.0 + exp((dist - center) * slope))).roundToInt().coerceIn(0, 100)
+
+    /** 按 10ms 窗口去除首尾静音，保留 30ms 余量，避免空白帧干扰特征统计 */
+    private fun trimSilence(pcm: FloatArray): FloatArray {
+        if (pcm.size < SAMPLE_RATE / 10) return pcm
+        val hop = SAMPLE_RATE / 100
+        val levels = ArrayList<Float>(pcm.size / hop)
+        var pos = 0
+        while (pos + hop <= pcm.size) {
+            var sum = 0f
+            for (i in pos until pos + hop) sum += pcm[i] * pcm[i]
+            levels.add(sqrt(sum / hop))
+            pos += hop
+        }
+        if (levels.isEmpty()) return pcm
+        val threshold = maxOf(0.006f, (levels.maxOrNull() ?: 0f) * 0.12f)
+        val first = levels.indexOfFirst { it > threshold }
+        val last = levels.indexOfLast { it > threshold }
+        if (first < 0 || last <= first) return pcm
+        val start = maxOf(0, (first - 3) * hop)
+        val end = minOf(pcm.size, (last + 4) * hop)
+        return if (end - start < SAMPLE_RATE / 8) pcm else pcm.copyOfRange(start, end)
     }
 }
 

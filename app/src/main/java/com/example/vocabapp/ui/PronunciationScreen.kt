@@ -45,6 +45,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.vocabapp.audio.PronunciationAssessment
 import com.example.vocabapp.audio.PronunciationCoach
+import com.example.vocabapp.audio.PronunciationStrictness
 import com.example.vocabapp.audio.VoiceRecorder
 import com.example.vocabapp.data.Deck
 import com.example.vocabapp.data.Word
@@ -106,6 +108,8 @@ private data class PracticeSource(
 fun PronunciationScreen(
     decks: List<Deck>,
     groups: List<WordGroup>,
+    strictness: Int,
+    onStrictnessChange: (Int) -> Unit,
     onPlayAudio: (String, Float) -> Unit,
     onBack: () -> Unit
 ) {
@@ -136,9 +140,12 @@ fun PronunciationScreen(
     var recording by remember { mutableStateOf(false) }
     var evaluating by remember { mutableStateOf(false) }
     var assessment by remember { mutableStateOf<PronunciationAssessment?>(null) }
+    var lastPcm by remember { mutableStateOf<ShortArray?>(null) }
+    var lastTarget by remember { mutableStateOf("") }
     var recognitionResult by remember { mutableStateOf<String?>(null) }
     var recognitionOk by remember { mutableStateOf<Boolean?>(null) }
     var recognitionTarget by remember { mutableStateOf("") }
+    val level = PronunciationStrictness.of(strictness)
     val pulseScale by animateFloatAsState(
         targetValue = if (recording) 1.07f else 1f,
         animationSpec = if (recording) {
@@ -155,8 +162,20 @@ fun PronunciationScreen(
         recorder.stop()
         recording = false
         assessment = null
+        lastPcm = null
+        lastTarget = ""
         recognitionResult = null
         recognitionOk = null
+    }
+
+    // 切换严格度时用同一段录音即时重算，便于找到适合自己的标准
+    LaunchedEffect(strictness) {
+        val cached = lastPcm ?: return@LaunchedEffect
+        val targetWord = lastTarget
+        if (targetWord.isBlank()) return@LaunchedEffect
+        assessment = withContext(Dispatchers.Default) {
+            PronunciationCoach.evaluate(context, targetWord, cached, strictness = level)
+        }
     }
 
     val micPermission = rememberLauncherForActivityResult(
@@ -217,8 +236,10 @@ fun PronunciationScreen(
                 return@launch
             }
             evaluating = true
-            val result = PronunciationCoach.evaluate(context, target.word, pcm)
+            val result = PronunciationCoach.evaluate(context, target.word, pcm, strictness = level)
             evaluating = false
+            lastPcm = pcm
+            lastTarget = target.word
             assessment = result
             if (result == null) {
                 snackbarHostState.showSnackbar("没有听清有效发音，请靠近麦克风再读一次")
@@ -413,7 +434,24 @@ fun PronunciationScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PronunciationStrictness.entries.forEach { item ->
+                            FilterChip(
+                                selected = strictness == item.ordinal,
+                                onClick = { onStrictnessChange(item.ordinal) },
+                                label = { Text("${item.label} ${item.passLine}分") }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "总分 = 音色与节奏 60% + 语速 15% + 清晰度 25%，低于通过线不显示分数",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(16.dp))
                     Box(
                         modifier = Modifier
                             .size(76.dp)
@@ -461,7 +499,7 @@ fun PronunciationScreen(
                     val result = assessment
                     val passed = result != null &&
                         (recognitionOk == true ||
-                            (result.matchScore >= 55 && recognitionOk != false))
+                            (result.passed && recognitionOk != false))
                     AnimatedVisibility(
                         visible = result != null,
                         enter = fadeIn(tween(240, easing = EaseOutExpo)),
@@ -488,14 +526,15 @@ fun PronunciationScreen(
                                         )
                                     }
                                     Spacer(Modifier.height(12.dp))
-                                    ScoreBar("音色匹配", result.matchScore)
+                                    ScoreBar("音色匹配", result.toneScore)
+                                    ScoreBar("节奏匹配", result.rhythmScore)
                                     ScoreBar("语速", result.paceScore)
                                     ScoreBar("清晰度", result.clarityScore)
                                     Spacer(Modifier.height(12.dp))
                                 } else {
                                     Text(
                                         if (recognitionOk == false) "读错了 · 不是「${word.word}」"
-                                        else "读音不符 · 未通过",
+                                        else "读音不符 · 未通过（${level.label}档 ${result.passLine} 分线）",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.error,

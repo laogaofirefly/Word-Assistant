@@ -418,6 +418,8 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             AppRoute.Pronunciation -> PronunciationScreen(
                 decks = viewModel.decks.value,
                 groups = viewModel.groups.value,
+                strictness = viewModel.appSettings.value.pronunciationStrictness,
+                onStrictnessChange = viewModel::setPronunciationStrictness,
                 onPlayAudio = { word, speed -> playWordAudioAtSpeed(word, speed) },
                 onBack = ::goBack
             )

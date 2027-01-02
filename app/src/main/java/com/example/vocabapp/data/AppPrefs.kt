@@ -35,7 +35,9 @@ data class AppSettings(
     /** 背诵默认词数：0 表示「不限制 / 按词库剩余全部」，>0 为默认数量 */
     val defaultReciteCount: Int = 10,
     /** 背诵后默认进入的自测板块：RECOGNIZE / SPELL */
-    val defaultQuizMode: String = "RECOGNIZE"
+    val defaultQuizMode: String = "RECOGNIZE",
+    /** 读音纠错评分严格度：0 宽松 / 1 标准 / 2 严格 */
+    val pronunciationStrictness: Int = 1
 )
 
 class AppPrefsRepository(private val context: Context) {
@@ -64,7 +66,8 @@ class AppPrefsRepository(private val context: Context) {
                 autoPlayWordAudio = obj.optBoolean("autoPlayWordAudio", false),
                 defaultReciteCount = obj.optInt("defaultReciteCount", 10).coerceIn(0, 999_999),
                 defaultQuizMode = obj.optString("defaultQuizMode", "RECOGNIZE")
-                    .takeIf { it in setOf("RECOGNIZE", "SPELL") } ?: "RECOGNIZE"
+                    .takeIf { it in setOf("RECOGNIZE", "SPELL") } ?: "RECOGNIZE",
+                pronunciationStrictness = obj.optInt("pronunciationStrictness", 1).coerceIn(0, 2)
             )
         } catch (e: Exception) {
             AppSettings()
@@ -92,6 +95,7 @@ class AppPrefsRepository(private val context: Context) {
             .put("autoPlayWordAudio", settings.autoPlayWordAudio)
             .put("defaultReciteCount", settings.defaultReciteCount)
             .put("defaultQuizMode", settings.defaultQuizMode)
+            .put("pronunciationStrictness", settings.pronunciationStrictness)
         val tmp = File(storeFile.parentFile, "app_prefs.json.tmp")
         tmp.writeText(obj.toString(), Charsets.UTF_8)
         if (storeFile.exists()) storeFile.delete()
