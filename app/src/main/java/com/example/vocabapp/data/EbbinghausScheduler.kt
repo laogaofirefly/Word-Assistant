@@ -106,4 +106,40 @@ object EbbinghausScheduler {
         }
         return result.sortedBy { it.retention }.take(limit)
     }
+
+    /** 未来 days 天内将要到期的单词预览（不含今日已到期），按到期时间升序 */
+    fun upcomingWords(
+        decks: List<Deck>,
+        progress: Map<String, ProgressRecord>,
+        days: Int = 3,
+        limit: Int = 5,
+        now: Long = System.currentTimeMillis()
+    ): List<DueWord> {
+        val horizon = now + days * DAY_MS
+        val result = mutableListOf<Pair<Long, DueWord>>()
+        val seen = mutableSetOf<String>()
+        decks.forEach { deck ->
+            deck.words.forEach wordLoop@{ word ->
+                val key = progressKeyForDeck(deck.id, word.word)
+                if (!seen.add(key)) return@wordLoop
+                val record = progress[key] ?: return@wordLoop
+                val level = record.effectiveLevel() ?: return@wordLoop
+                val dueAt = if (record.nextReviewAt > 0L) {
+                    record.nextReviewAt
+                } else {
+                    nextReviewAt(level, record.reviewCount, record.lastTestedAt)
+                }
+                if (dueAt <= now || dueAt > horizon) return@wordLoop
+                result += dueAt to DueWord(
+                    deck = deck,
+                    word = word,
+                    level = level,
+                    retention = retention(record, now),
+                    lastTestedAt = record.lastTestedAt,
+                    nextReviewAt = dueAt
+                )
+            }
+        }
+        return result.sortedBy { it.first }.take(limit).map { it.second }
+    }
 }

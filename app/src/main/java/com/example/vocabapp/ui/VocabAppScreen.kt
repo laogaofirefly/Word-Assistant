@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
@@ -98,6 +99,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -113,6 +117,7 @@ import com.example.vocabapp.data.EbbinghausScheduler
 import com.example.vocabapp.data.LevelSystem
 import com.example.vocabapp.data.LearningStats
 import com.example.vocabapp.data.ProgressRecord
+import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.StatsCalculator
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.data.Word
@@ -210,6 +215,20 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
     DisposableEffect(Unit) { onDispose { WordAudioPlayer.stop() } }
 
+    // 通知权限状态随页面回到前台实时刷新（用户可能刚从系统通知设置返回）
+    var notificationGranted by remember { mutableStateOf(ReviewNotifier.isNotificationEnabled(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationGranted = ReviewNotifier.isNotificationEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        ReviewNotifier.createChannel(context)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     fun navigateTo(target: AppRoute) {
         navDirection = NavDirection.Forward
         backStack = backStack + target
@@ -248,9 +267,33 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* 无论是否授权都按用户选择保存开关 */ }
+    ) { granted ->
+        notificationGranted = granted || ReviewNotifier.isNotificationEnabled(context)
+    }
+
+    fun openNotificationSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openNotificationSettings()
+        }
+    }
 
     fun updatePush(enabled: Boolean) {
+        ReviewNotifier.createChannel(context)
         if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -260,8 +303,27 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
         viewModel.updatePushSettings(viewModel.pushSettings.value.copy(enabled = enabled))
     }
 
+    fun updatePushTime(hour: Int, minute: Int) {
+        val isDefault = hour == PushSettings.DEFAULT_HOUR && minute == PushSettings.DEFAULT_MINUTE
+        viewModel.updatePushSettings(
+            viewModel.pushSettings.value.copy(
+                hour = hour,
+                minute = minute,
+                customTime = !isDefault
+            )
+        )
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    fun sendTestNotification() {
+        coroutineScope.launch {
+            val sent = ReviewNotifier.sendDailyNotification(context)
+            snackbarHostState.showSnackbar(
+                if (sent) "已发送测试通知，请查看系统状态栏" else "通知权限未开启，请先到设置中开启"
+            )
+        }
+    }
     var lastBackPress by remember { mutableLongStateOf(0L) }
     BackHandler {
         when {
@@ -374,6 +436,11 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
     val dueWords by produceState(emptyList<DueWord>(), allLearnDecks, viewModel.progress.value) {
         value = withContext(Dispatchers.Default) {
             EbbinghausScheduler.dueWords(allLearnDecks, viewModel.progress.value)
+        }
+    }
+    val upcomingDue by produceState(emptyList<DueWord>(), allLearnDecks, viewModel.progress.value) {
+        value = withContext(Dispatchers.Default) {
+            EbbinghausScheduler.upcomingWords(allLearnDecks, viewModel.progress.value)
         }
     }
     val testedCount = remember(viewModel.progress.value) {
@@ -723,22 +790,16 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
             ) { padding ->
                 DailyReviewScreen(
                     due = dueWords,
-                    testedCount = testedCount,
-                    settings = viewModel.pushSettings.value,
-                    onTogglePush = { updatePush(it) },
-                    onTimeChange = { hour, minute ->
-                        viewModel.updatePushSettings(
-                            viewModel.pushSettings.value.copy(
-                                hour = hour,
-                                minute = minute,
-                                customTime = true
-                            )
-                        )
-                    },
-                    onTestNotification = { viewModel.sendTestNotification() },
+                    upcoming = upcomingDue,
+                    testedCount = learningStats.testedCount,
+                    averageLevel = learningStats.averageLevel,
+                    todayLearned = learningStats.todayLearned,
+                    pushSettings = viewModel.pushSettings.value,
+                    notificationGranted = notificationGranted,
+                    onStartReview = ::startReview,
                     onOpenDueList = { navigateTo(AppRoute.DueList) },
-                    onStartReview = { startReview(it) },
                     onGoToStudy = { navigateTo(AppRoute.Study) },
+                    onGoToSettings = { navigateTo(AppRoute.Settings) },
                     padding = padding
                 )
             }
@@ -783,6 +844,12 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                     }.getOrDefault(StudyMode.RECOGNIZE),
                     onDefaultReciteCountChange = viewModel::setDefaultReciteCount,
                     onDefaultQuizModeChange = viewModel::setDefaultQuizMode,
+                    pushSettings = viewModel.pushSettings.value,
+                    notificationGranted = notificationGranted,
+                    onTogglePush = ::updatePush,
+                    onPushTimeChange = ::updatePushTime,
+                    onRequestNotificationPermission = ::requestNotificationPermission,
+                    onTestNotification = ::sendTestNotification,
                     padding = padding
                 )
             }

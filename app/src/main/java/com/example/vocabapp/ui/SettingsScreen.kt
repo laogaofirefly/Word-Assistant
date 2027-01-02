@@ -1,5 +1,6 @@
 package com.example.vocabapp.ui
 
+import android.app.TimePickerDialog
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -21,12 +22,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
@@ -54,11 +58,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.vocabapp.BuildConfig
 import com.example.vocabapp.data.AppSettings
 import com.example.vocabapp.data.MusicTrack
+import com.example.vocabapp.data.PushSettings
 import com.example.vocabapp.data.StudyMode
 import com.example.vocabapp.notification.BackgroundMusicPlayer
 import com.example.vocabapp.ui.theme.appear
@@ -100,8 +106,16 @@ fun SettingsScreen(
     defaultQuizMode: StudyMode,
     onDefaultReciteCountChange: (Int) -> Unit,
     onDefaultQuizModeChange: (StudyMode) -> Unit,
+    pushSettings: PushSettings,
+    notificationGranted: Boolean,
+    onTogglePush: (Boolean) -> Unit,
+    onPushTimeChange: (hour: Int, minute: Int) -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onTestNotification: () -> Unit,
     padding: PaddingValues
 ) {
+    val context = LocalContext.current
+    val pushTime = "%02d:%02d".format(pushSettings.hour, pushSettings.minute)
     val imageThumb = remember(settings.backgroundImagePath) {
         settings.backgroundImagePath?.let { path ->
             runCatching {
@@ -159,7 +173,91 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(icon = Icons.Default.Image, title = "背景图片", order = 1) {
+        SettingsSection(icon = Icons.Default.NotificationsActive, title = "每日复习提醒", order = 1) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "开启每日提醒",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "到点由系统状态栏弹出通知，无需打开软件；点击通知直达待巩固清单",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = pushSettings.enabled, onCheckedChange = onTogglePush)
+            }
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.AccessTime,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("提醒时间", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        "默认 00:00，可自由选择任意时分",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        TimePickerDialog(
+                            context,
+                            { _, hour, minute -> onPushTimeChange(hour, minute) },
+                            pushSettings.hour,
+                            pushSettings.minute,
+                            true
+                        ).show()
+                    }
+                ) { Text(pushTime, fontWeight = FontWeight.Bold) }
+            }
+            if (pushSettings.customTime) {
+                TextButton(
+                    onClick = { onPushTimeChange(PushSettings.DEFAULT_HOUR, PushSettings.DEFAULT_MINUTE) }
+                ) { Text("恢复默认 00:00") }
+            }
+            Spacer(Modifier.height(6.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (notificationGranted) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                    contentDescription = null,
+                    tint = if (notificationGranted) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (notificationGranted) "系统通知权限已开启"
+                    else "通知权限未开启，到点可能无法弹出提醒",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!notificationGranted) {
+                    TextButton(onClick = onRequestNotificationPermission) { Text("去开启") }
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            TextButton(onClick = onTestNotification) { Text("发送测试通知") }
+            Text(
+                "如未弹出横幅，请确认系统通知/横幅/声音已允许，并允许本应用后台运行与自启动",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        SettingsSection(icon = Icons.Default.Image, title = "背景图片", order = 2) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (imageThumb != null) {
                     Image(
@@ -210,7 +308,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(icon = Icons.Default.MusicNote, title = "背景音乐", order = 2) {
+        SettingsSection(icon = Icons.Default.MusicNote, title = "背景音乐", order = 3) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("播放背景音乐", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -339,7 +437,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(icon = Icons.AutoMirrored.Filled.VolumeUp, title = "单词发音", order = 3) {
+        SettingsSection(icon = Icons.AutoMirrored.Filled.VolumeUp, title = "单词发音", order = 4) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("自动播放单词发音", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -357,7 +455,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection(icon = Icons.Default.School, title = "背诵默认设置", order = 4) {
+        SettingsSection(icon = Icons.Default.School, title = "背诵默认设置", order = 5) {
             var countInput by remember {
                 mutableStateOf(if (defaultReciteCount == 0) "" else defaultReciteCount.toString())
             }
