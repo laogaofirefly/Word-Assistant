@@ -719,8 +719,14 @@ fun VocabApp(viewModel: MainViewModel, initialTab: String? = null) {
                 onBack = ::goBack,
                 snackbarHostState = snackbarHostState,
                 actions = {
-                    IconButton(onClick = { navigateTo(AppRoute.DeckCreate) }) {
-                        Icon(Icons.Default.Add, contentDescription = "创建词库")
+                    TextButton(onClick = { navigateTo(AppRoute.DeckCreate) }) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("创建词库")
                     }
                     TextButton(onClick = { showImportDialog = true }) {
                         Icon(
@@ -961,7 +967,7 @@ private fun DeckListScreen(
         if (imported.isEmpty()) {
             item {
                 Text(
-                    "还没有自建或上传词库 · 点击右上角「+」创建，或「上传词库」导入",
+                    "还没有自建或上传词库 · 点右上角「创建词库」可使用图片识别单词，或「上传词库」导入",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp)

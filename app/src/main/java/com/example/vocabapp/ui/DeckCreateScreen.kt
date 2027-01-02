@@ -99,7 +99,6 @@ private fun defaultDeckName(): String =
 private sealed interface CreateRoute {
     data object Choose : CreateRoute
     data object Regular : CreateRoute
-    data object QuickHub : CreateRoute
     data object FastType : CreateRoute
     data object OcrReview : CreateRoute
 }
@@ -136,10 +135,10 @@ fun DeckCreateScreen(
         }
     }
 
-    // 已连接外接键盘时，首次进入快速创建自动弹出快速录入编辑页（返回后不再强制弹回）
+    // 已连接外接键盘时，首次进入创建页自动打开键盘快速录入（返回后不再强制弹回）
     var autoFastTypeChecked by remember { mutableStateOf(false) }
     LaunchedEffect(route) {
-        if (route == CreateRoute.QuickHub && !autoFastTypeChecked) {
+        if (route == CreateRoute.Choose && !autoFastTypeChecked) {
             autoFastTypeChecked = true
             if (hasExternalKeyboard(context)) route = CreateRoute.FastType
         }
@@ -160,10 +159,14 @@ fun DeckCreateScreen(
             } else {
                 onBack()
             }
-            CreateRoute.OcrReview -> route = CreateRoute.QuickHub
-            CreateRoute.QuickHub -> route = CreateRoute.Choose
+            CreateRoute.OcrReview -> route = CreateRoute.Choose
             CreateRoute.FastType, CreateRoute.Regular -> route = CreateRoute.Choose
         }
+    }
+
+    fun startImageOcr() {
+        ocrError = null
+        ocrPicker.launch(arrayOf("image/*"))
     }
 
     BackHandler { handleBack() }
@@ -171,8 +174,17 @@ fun DeckCreateScreen(
     when (route) {
         CreateRoute.Choose -> CreateMethodChooseScreen(
             pendingWordCount = words.size,
+            ocrLoading = ocrLoading,
+            ocrError = ocrError,
+            onPickImage = ::startImageOcr,
+            onPasteText = { text ->
+                val parsed = ImageWordRecognizer.parseWords(text)
+                words = parsed
+                ocrError = if (parsed.isEmpty()) "没有识别到有效词条" else null
+                if (parsed.isNotEmpty()) route = CreateRoute.OcrReview
+            },
             onRegular = { route = CreateRoute.Regular },
-            onQuick = { route = CreateRoute.QuickHub },
+            onFastType = { route = CreateRoute.FastType },
             onBack = ::handleBack
         )
 
@@ -182,20 +194,6 @@ fun DeckCreateScreen(
             onSaveAudio = onSaveAudio,
             onPlayAudio = onPlayAudio,
             onCreate = ::requestSave,
-            onBack = { route = CreateRoute.Choose }
-        )
-
-        CreateRoute.QuickHub -> QuickCreateHubScreen(
-            ocrLoading = ocrLoading,
-            ocrError = ocrError,
-            onPickImage = { ocrPicker.launch(arrayOf("image/*")) },
-            onPasteText = { text ->
-                val parsed = ImageWordRecognizer.parseWords(text)
-                words = parsed
-                ocrError = if (parsed.isEmpty()) "没有识别到有效词条" else null
-                if (parsed.isNotEmpty()) route = CreateRoute.OcrReview
-            },
-            onFastType = { route = CreateRoute.FastType },
             onBack = { route = CreateRoute.Choose }
         )
 
@@ -209,9 +207,9 @@ fun DeckCreateScreen(
         CreateRoute.OcrReview -> OcrReviewScreen(
             words = words,
             onWordsChange = { words = it },
-            onRedo = { route = CreateRoute.QuickHub },
+            onRedo = ::startImageOcr,
             onCreate = ::requestSave,
-            onBack = { route = CreateRoute.QuickHub }
+            onBack = { route = CreateRoute.Choose }
         )
     }
 
@@ -278,16 +276,22 @@ private fun dedupeWords(list: List<Word>): List<Word> {
 @Composable
 private fun CreateMethodChooseScreen(
     pendingWordCount: Int,
+    ocrLoading: Boolean,
+    ocrError: String?,
+    onPickImage: () -> Unit,
+    onPasteText: (String) -> Unit,
     onRegular: () -> Unit,
-    onQuick: () -> Unit,
+    onFastType: () -> Unit,
     onBack: () -> Unit
 ) {
+    var showPaste by remember { mutableStateOf(false) }
+    var pasted by remember { mutableStateOf("") }
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             AppTopBar(
                 title = "创建词库",
-                subtitle = "选一种方式开始录入，完成时再命名保存",
+                subtitle = "选一种方式录入单词，完成时再命名保存",
                 onBack = onBack
             )
         }
@@ -315,25 +319,64 @@ private fun CreateMethodChooseScreen(
                 }
             }
             Text(
-                "选择创建方式",
+                "选择录入方式",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.appear(1)
             )
             CreateModeCard(
                 index = 2,
+                icon = Icons.Default.Image,
+                title = "图片识别单词",
+                desc = "选择词表照片或截图，离线自动识别英文单词与中文释义，核对修改后一键生成词库。",
+                onClick = onPickImage
+            )
+            if (ocrLoading) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("正在识别图片中的词条…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (ocrError != null) {
+                Text(ocrError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            CreateModeCard(
+                index = 3,
                 icon = Icons.Default.Edit,
                 title = "常规输入",
                 desc = "打开即呼出键盘，逐词输入单词与释义，可为每个单词添加自定义音频与配图。",
                 onClick = onRegular
             )
             CreateModeCard(
-                index = 3,
-                icon = Icons.Default.Bolt,
-                title = "快速创建",
-                desc = "上传图片一键识别词条；或连接键盘后立即进入回车流式录入，单词→释义→下一词。",
-                onClick = onQuick
+                index = 4,
+                icon = Icons.Default.Keyboard,
+                title = "键盘快速输入",
+                desc = "进入即弹出编辑页与键盘：输入单词回车 → 输入释义回车 → 自动进入下一个单词。",
+                onClick = onFastType
             )
+            TextButton(onClick = { showPaste = !showPaste }) {
+                Text(if (showPaste) "收起文本识别" else "已有识别文本？粘贴解析")
+            }
+            if (showPaste) {
+                OutlinedTextField(
+                    value = pasted,
+                    onValueChange = { pasted = it },
+                    label = { Text("粘贴单词表文本") },
+                    placeholder = { Text("apple 苹果\nbanana 香蕉") },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = { onPasteText(pasted) },
+                    enabled = pasted.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("解析为词条") }
+            }
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -565,81 +608,6 @@ private fun RegularCreateScreen(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-/** 快速创建方式选择：图片一键识别 / 键盘快速录入 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QuickCreateHubScreen(
-    ocrLoading: Boolean,
-    ocrError: String?,
-    onPickImage: () -> Unit,
-    onPasteText: (String) -> Unit,
-    onFastType: () -> Unit,
-    onBack: () -> Unit
-) {
-    var showPaste by remember { mutableStateOf(false) }
-    var pasted by remember { mutableStateOf("") }
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = { AppTopBar(title = "快速创建", subtitle = "图片识别 · 键盘连录", onBack = onBack) }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            CreateModeCard(
-                index = 0,
-                icon = Icons.Default.Image,
-                title = "上传图片一键识别",
-                desc = "识别图片中的英文单词与中文释义，离线完成，识别后可逐条核对修改。",
-                onClick = onPickImage
-            )
-            if (ocrLoading) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("正在识别图片中的词条…", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            if (ocrError != null) {
-                Text(ocrError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            CreateModeCard(
-                index = 1,
-                icon = Icons.Default.Keyboard,
-                title = "快速输入模式",
-                desc = "进入即弹出编辑页面与键盘：输入单词回车 → 输入释义回车 → 自动进入下一个单词。",
-                onClick = onFastType
-            )
-            TextButton(onClick = { showPaste = !showPaste }) {
-                Text(if (showPaste) "收起文本识别" else "已有识别文本？粘贴解析")
-            }
-            if (showPaste) {
-                OutlinedTextField(
-                    value = pasted,
-                    onValueChange = { pasted = it },
-                    label = { Text("粘贴单词表文本") },
-                    placeholder = { Text("apple 苹果\nbanana 香蕉") },
-                    minLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    onClick = { onPasteText(pasted) },
-                    enabled = pasted.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("解析为词条") }
             }
         }
     }
